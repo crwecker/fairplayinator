@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { normalizeSupabaseUrl } from './supabaseUrl';
+import { cleanSupabaseKey, normalizeSupabaseUrl } from './supabaseUrl';
 
 const BARE = 'https://abcdefghijkl.supabase.co';
 
@@ -22,6 +22,29 @@ describe('normalizeSupabaseUrl', () => {
       ok: true,
       url: 'http://127.0.0.1:54321',
     });
+  });
+
+  it.each(['http://[::1]:54321', 'http://192.168.1.20:54321/rest/v1/', 'http://host.docker.internal:54321'])(
+    'allows plain http for local or LAN Supabase: %j',
+    (raw) => {
+      expect(normalizeSupabaseUrl(raw).ok).toBe(true);
+    },
+  );
+
+  it('hides an API key pasted into the URL field', () => {
+    const key = 'sb_secret_abcdefghijklmnopqrstuvwxyz';
+    const result = normalizeSupabaseUrl(key);
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.error).toContain('looks like an API key');
+      expect(result.error).not.toContain(key);
+    }
+    const jwt = normalizeSupabaseUrl('eyJhbGciOiJIUzI1NiJ9.eyJyb2xlIjoic2VydmljZV9yb2xlIn0.sig');
+    expect(!jwt.ok && jwt.error.includes('eyJyb2xl')).toBe(false);
+  });
+
+  it('cleans a pasted key', () => {
+    expect(cleanSupabaseKey('  "sb_publishable_abc"\n')).toBe('sb_publishable_abc');
   });
 
   it.each([
