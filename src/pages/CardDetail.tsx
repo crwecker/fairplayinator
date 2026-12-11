@@ -66,17 +66,17 @@ function CardDetail({ card }: { card: Card }) {
             <MemberChip member={owner} />
             {cs?.ownedSince && owner && <span className="text-xs text-muted">since {fmtDate(cs.ownedSince)}</span>}
           </div>
-          <div className="flex w-full flex-wrap gap-2 sm:ml-auto sm:w-auto">
+          <div className="grid w-full grid-cols-2 gap-2 sm:ml-auto sm:flex sm:w-auto sm:flex-wrap">
             {owner?.id !== me.id && (
-              <button className="btn-primary flex-1 sm:flex-none" onClick={() => run((r) => r.dealCard(card.id, me.id, me.id), `You now own ${card.name}`)}>
+              <button className="btn-primary" onClick={() => run((r) => r.dealCard(card.id, me.id, me.id), `You now own ${card.name}`)}>
                 Take this card
               </button>
             )}
-            <button className="btn-secondary flex-1 sm:flex-none" onClick={() => setDealOpen((o) => !o)} aria-expanded={dealOpen}>
+            <button className="btn-secondary" onClick={() => setDealOpen((o) => !o)} aria-expanded={dealOpen}>
               Deal to…
             </button>
             {owner && (
-              <button className="btn-danger flex-1 sm:flex-none" onClick={() => run((r) => r.releaseCard(card.id, me.id), `${card.name} released`)}>
+              <button className="btn-danger" onClick={() => run((r) => r.releaseCard(card.id, me.id), `${card.name} released`)}>
                 Release
               </button>
             )}
