@@ -27,6 +27,9 @@ jobs:
       - run: npm run lint
       - run: npm run typecheck
       - run: npm test
+      - name: Warn if Supabase variables are missing
+        if: ${{ vars.VITE_SUPABASE_URL == '' || vars.VITE_SUPABASE_ANON_KEY == '' }}
+        run: echo "::warning::VITE_SUPABASE_URL and/or VITE_SUPABASE_ANON_KEY are not set; this deploy runs in DEMO (mock) mode. See docs/SUPABASE_SETUP.md."
       - name: Build
         run: npm run build
         env:
