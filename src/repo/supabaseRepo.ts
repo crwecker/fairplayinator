@@ -50,7 +50,14 @@ export class SupabaseRepo implements Repo {
 
   async getState(): Promise<AppState> {
     const r = await this.call('fp_get_state', {}, false);
-    return r.state as AppState;
+    const state = r.state as AppState;
+    // Before migration 0002 the server doesn't send payCents: treat as "use the default".
+    for (const cs of Object.values(state.cardStates)) cs.payCents ??= null;
+    return state;
+  }
+
+  async setCardPay(cardId: string, cents: number | null, byId: string) {
+    await this.call('fp_set_card_pay', { p_card_id: cardId, p_cents: cents, p_by_id: byId });
   }
 
   async dealCard(cardId: string, toId: string, byId: string) {
@@ -125,6 +132,10 @@ export class SupabaseRepo implements Repo {
     if (!this.passcode) throw new RepoError('unauthorized', 'Not signed in.');
     const { data, error } = await this.client.rpc(fn, { p_passcode: this.passcode, ...args });
     if (error) {
+      // PostgREST: function not found in the schema cache (migration not run yet).
+      if (error.code === 'PGRST202' && fn === 'fp_set_card_pay') {
+        throw new RepoError('invalid', 'Run supabase/migrations/0002_card_pay.sql to enable editing pay.');
+      }
       // Malformed uuid/date arguments fail in Postgres before the function body runs (class 22).
       if (error.code?.startsWith('22')) throw new RepoError('invalid', 'That change was not accepted (bad input).');
       throw new RepoError('network', error.message);

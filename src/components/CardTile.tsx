@@ -2,13 +2,15 @@ import { Link } from 'react-router';
 import type { Card } from '../data/types';
 import type { AppState, Member } from '../repo/types';
 import { SUIT_BY_ID } from '../domain/suits';
-import { fmtDollars, fmtHours } from '../domain/format';
+import { fmtHours, fmtMoney } from '../domain/format';
+import { effectivePay } from '../domain/pay';
 import { isInPlay } from '../domain/accounting';
 import { MemberChip, SuitBadge } from './bits';
 
 export function CardTile({ card, state, owner }: { card: Card; state: AppState; owner: Member | null }) {
   const suit = SUIT_BY_ID[card.suit];
   const inPlay = isInPlay(card, state.cardStates[card.id]);
+  const pay = effectivePay(card, state.cardStates[card.id]);
   return (
     <Link
       to={`/cards/${card.id}`}
@@ -23,17 +25,18 @@ export function CardTile({ card, state, owner }: { card: Card; state: AppState; 
         <span>
           <strong className="text-ink">{fmtHours(card.hoursPerWeek)}</strong>/wk
         </span>
-        {card.hireOutPerWeek !== undefined && (
-          <span>
-            <strong className="text-ink">{fmtDollars(card.hireOutPerWeek)}</strong>/wk
+        {pay.weekly > 0 && (
+          <span className="chip bg-emerald-50 px-1.5 text-[11px] text-emerald-800" title={`Allowance for owning it: ${pay.label}`}>
+            {fmtMoney(pay.weekly)}/wk
           </span>
         )}
+        {card.expected && <span className="chip bg-sky-50 px-1.5 text-[10px] text-sky-800">Expected of everyone</span>}
         {card.dailyGrind && <span className="chip bg-orange-50 px-1.5 text-[10px] text-orange-800">Daily grind</span>}
         {card.happyHand && <span className="chip bg-yellow-50 px-1.5 text-[10px] text-yellow-800">Happy Hand</span>}
         {!inPlay && <span className="chip bg-stone-100 px-1.5 text-[10px] text-muted">Not in play</span>}
       </div>
       <div className="mt-auto pt-1">
-        <MemberChip member={owner} />
+        {card.expected ? <span className="text-xs text-muted">Everyone does their own</span> : <MemberChip member={owner} />}
       </div>
     </Link>
   );

@@ -2,9 +2,9 @@ import { useState } from 'react';
 import { Link } from 'react-router';
 import { useApp } from '../app/session';
 import { cards } from '../data/cards';
-import { handOf, sumWork } from '../domain/accounting';
+import { handOf, isKid, potentialAllowance, sumHours } from '../domain/accounting';
 import { canOwn } from '../domain/age';
-import { fmtDate, fmtDollars, fmtHours } from '../domain/format';
+import { fmtDate, fmtHours, fmtMoney } from '../domain/format';
 import { CardTile } from '../components/CardTile';
 import { Empty, Section } from '../components/bits';
 import { Icon } from '../components/Icon';
@@ -106,7 +106,9 @@ function useManualChecks(): [Record<string, boolean>, (id: string, v: boolean) =
 export function HomePage() {
   const { state, me, memberById } = useApp();
   const hand = handOf(cards, state, me.id);
-  const totals = sumWork(hand, state);
+  const hours = sumHours(hand, state);
+  const kid = isKid(me);
+  const allowance = kid ? (potentialAllowance(cards, state).byKid[me.id]?.total ?? 0) : 0;
   const nextHappy = cards.filter((c) => c.happyHand && !state.cardStates[c.id]?.ownerId);
   const mine = nextHappy.filter((c) => canOwn(c, me));
   const [manual, setManual] = useManualChecks();
@@ -128,16 +130,23 @@ export function HomePage() {
             action={
               <div className="flex gap-3 text-right text-sm">
                 <div>
-                  <div className="font-display text-xl font-bold">{fmtHours(totals.hours)}</div>
+                  <div className="font-display text-xl font-bold">{fmtHours(hours)}</div>
                   <div className="text-xs text-muted">per week</div>
                 </div>
-                <div>
-                  <div className="font-display text-xl font-bold">{fmtDollars(totals.dollars)}</div>
-                  <div className="text-xs text-muted">to hire out</div>
-                </div>
+                {kid && (
+                  <div>
+                    <div className="font-display text-xl font-bold text-emerald-800">{fmtMoney(allowance)}</div>
+                    <div className="text-xs text-muted">allowance/wk</div>
+                  </div>
+                )}
               </div>
             }
           >
+            <p className="mb-3 text-xs text-muted">
+              {kid
+                ? 'Hours of household work you own. Paid cards earn the allowance shown when you own the whole card and meet the agreed standard.'
+                : 'Hours of household work you own. Expected personal cards and unicorn time are not counted.'}
+            </p>
             {hand.length === 0 ? (
               <Empty>
                 You don&apos;t hold any cards yet. Pick one from the Happy Hand below, or{' '}

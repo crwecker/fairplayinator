@@ -28,6 +28,11 @@ export interface CardState {
   inPlay: boolean | null;
   agreedMsc: string;
   notes: string;
+  /**
+   * Parent override of the card's allowance, in weekly cents. null = use the deck default,
+   * 0 = unpaid. Older databases (before 0002_card_pay.sql) don't send it; treat as null.
+   */
+  payCents: number | null;
   updatedAt: string;
   updatedBy: string | null;
 }
@@ -53,7 +58,8 @@ export type CardEventKind =
   | 'out-of-play'
   | 'msc-updated'
   | 'notes-updated'
-  | 'baseline-updated';
+  | 'baseline-updated'
+  | 'pay-updated';
 
 export interface CardEvent {
   id: string;
@@ -146,6 +152,12 @@ export interface Repo {
   updateMsc(cardId: string, text: string, byId: string): Promise<void>;
   /** fp_update_notes */
   updateNotes(cardId: string, text: string, byId: string): Promise<void>;
+  /**
+   * fp_set_card_pay (migration 0002): parents only. cents null = back to the deck default,
+   * 0 = unpaid, otherwise weekly cents (max 100000). The UI hides it for expected cards
+   * (the server doesn't know the deck).
+   */
+  setCardPay(cardId: string, cents: number | null, byId: string): Promise<void>;
   /** fp_save_baseline: shares must sum to 100, or be empty (nobody). */
   saveBaseline(cardId: string, shares: BaselineShare[], isPlaceholder: boolean, byId: string): Promise<void>;
   /** fp_seed_baselines: inserts placeholders only for cards with no baseline yet. Returns count inserted. */

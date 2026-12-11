@@ -25,8 +25,17 @@ export interface Card {
   summary: string;
   /** Estimated hours per week for this household, averaged (seasonal work spread over the year). */
   hoursPerWeek: number;
-  /** Rough US cost per week to hire this out; omit when it can't realistically be hired out. */
-  hireOutPerWeek?: number;
+  /**
+   * A personal responsibility everyone does for themselves (own room, own laundry...).
+   * Never dealt to a single owner, never paid, and left out of workload totals.
+   */
+  expected?: boolean;
+  /**
+   * Default allowance for a kid who owns the whole card (all of CPE) and meets the agreed
+   * standard. Omit for unpaid cards (adult-only, expected, unicorn and wild cards).
+   * Parents can override it per family in the app.
+   */
+  pay?: CardPay;
   frequency: Frequency;
   /** A "daily grind" card: work that recurs every day on a fixed schedule. */
   dailyGrind: boolean;
@@ -50,6 +59,15 @@ export interface Card {
   happyHand?: boolean;
   /** Anything else worth knowing. */
   notes?: string;
+}
+
+export type CardPay = { amount: number; per: 'week' } | { amount: number; per: 'time'; timesPerWeek: number };
+
+/** Weekly estimate of a card's default pay, in dollars (0 when unpaid or expected). */
+export function weeklyPay(card: Pick<Card, 'pay' | 'expected'>): number {
+  const pay = card.pay;
+  if (!pay || card.expected) return 0;
+  return pay.per === 'week' ? pay.amount : pay.amount * pay.timesPerWeek;
 }
 
 /** Placeholder baseline: who does this card today, as percent shares by slot. Sums to 100. */

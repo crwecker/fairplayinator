@@ -122,3 +122,18 @@ describe('MockRepo members', () => {
     expect((await r.getState()).members[0].id).toBe(id);
   });
 });
+
+describe('MockRepo card pay', () => {
+  it('lets parents set, zero and reset pay; refuses kids and bad amounts', async () => {
+    await repo.setCardPay('dishes', 1250, 'a');
+    expect((await repo.getState()).cardStates.dishes.payCents).toBe(1250);
+    await repo.setCardPay('dishes', 0, 'a');
+    expect((await repo.getState()).cardStates.dishes.payCents).toBe(0);
+    await repo.setCardPay('dishes', null, 'a');
+    expect((await repo.getState()).cardStates.dishes.payCents).toBeNull();
+    await expect(repo.setCardPay('dishes', 500, 'b')).rejects.toMatchObject({ code: 'invalid' });
+    await expect(repo.setCardPay('dishes', 100001, 'a')).rejects.toMatchObject({ code: 'invalid' });
+    await expect(repo.setCardPay('dishes', 1.5, 'a')).rejects.toMatchObject({ code: 'invalid' });
+    expect((await repo.getState()).events.filter((e) => e.kind === 'pay-updated')).toHaveLength(3);
+  });
+});

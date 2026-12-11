@@ -5,6 +5,7 @@ import { cards } from '../data/cards';
 import type { SuitId } from '../data/types';
 import { isInPlay } from '../domain/accounting';
 import { canOwn } from '../domain/age';
+import { effectivePay } from '../domain/pay';
 import { SUITS } from '../domain/suits';
 import { CardTile } from '../components/CardTile';
 import { Empty } from '../components/bits';
@@ -20,6 +21,8 @@ export function CardsPage() {
   const happy = params.get('happy') === '1';
   const mine = params.get('age') === '1';
   const play = params.get('play') ?? '';
+  const paid = params.get('paid') === '1';
+  const expected = params.get('expected') === '1';
 
   function set(key: string, value: string | null) {
     const next = new URLSearchParams(params);
@@ -38,14 +41,16 @@ export function CardsPage() {
       if (grind && !c.dailyGrind) return false;
       if (happy && !c.happyHand) return false;
       if (mine && !canOwn(c, me)) return false;
+      if (paid && effectivePay(c, cs).weekly <= 0) return false;
+      if (expected && !c.expected) return false;
       if (play === 'in' && !isInPlay(c, cs)) return false;
       if (play === 'out' && isInPlay(c, cs)) return false;
       if (needle && !`${c.name} ${c.summary}`.toLowerCase().includes(needle)) return false;
       return true;
     });
-  }, [q, suit, owner, grind, happy, mine, play, state.cardStates, me]);
+  }, [q, suit, owner, grind, happy, mine, play, paid, expected, state.cardStates, me]);
 
-  const anyFilter = q || suit || owner || grind || happy || mine || play;
+  const anyFilter = q || suit || owner || grind || happy || mine || play || paid || expected;
 
   return (
     <div className="space-y-4">
@@ -92,6 +97,8 @@ export function CardsPage() {
           <Toggle on={grind} onClick={() => set('grind', grind ? null : '1')} label="Daily grind" />
           <Toggle on={happy} onClick={() => set('happy', happy ? null : '1')} label="Happy Hand" />
           <Toggle on={mine} onClick={() => set('age', mine ? null : '1')} label="I can own at my age" />
+          <Toggle on={paid} onClick={() => set('paid', paid ? null : '1')} label="Paid" />
+          <Toggle on={expected} onClick={() => set('expected', expected ? null : '1')} label="Expected" />
           {anyFilter && (
             <button className="btn-ghost text-xs" onClick={() => setParams(new URLSearchParams(), { replace: true })}>
               Clear filters
