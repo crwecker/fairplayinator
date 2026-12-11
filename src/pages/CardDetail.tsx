@@ -1,0 +1,321 @@
+import { useState } from 'react';
+import { Link, useParams } from 'react-router';
+import { useApp } from '../app/session';
+import { cardsById } from '../data/cards';
+import type { Card } from '../data/types';
+import { isInPlay } from '../domain/accounting';
+import { ageFit, ageOf } from '../domain/age';
+import { FREQUENCY_LABEL, fmtDate, fmtDateTime, fmtDollars, fmtHours } from '../domain/format';
+import { SUIT_BY_ID } from '../domain/suits';
+import type { CardEvent, Member } from '../repo/types';
+import { Avatar, Empty, MemberChip, Section, SuitBadge } from '../components/bits';
+import { BaselineBlock } from '../components/BaselineEditor';
+
+export function CardDetailPage() {
+  const { id = '' } = useParams();
+  const card = cardsById[id];
+  if (!card) {
+    return (
+      <div className="space-y-3">
+        <h1 className="h-page">Card not found</h1>
+        <Link to="/cards" className="btn-secondary">
+          Back to cards
+        </Link>
+      </div>
+    );
+  }
+  return <CardDetail key={card.id} card={card} />;
+}
+
+function CardDetail({ card }: { card: Card }) {
+  const { state, me, memberById, run } = useApp();
+  const suit = SUIT_BY_ID[card.suit];
+  const cs = state.cardStates[card.id];
+  const owner = cs?.ownerId ? (memberById[cs.ownerId] ?? null) : null;
+  const inPlay = isInPlay(card, cs);
+  const [dealOpen, setDealOpen] = useState(false);
+  const events = state.events.filter((e) => e.cardId === card.id);
+  const isWild = card.suit === 'wild';
+
+  return (
+    <div className="space-y-5">
+      <Link to="/cards" className="text-sm font-semibold text-muted hover:text-ink">
+        &lsaquo; All cards
+      </Link>
+
+      <header className="card-surface relative overflow-hidden p-5 sm:p-6">
+        <div className="absolute inset-x-0 top-0 h-1.5" style={{ background: suit.color }} aria-hidden />
+        <div className="flex flex-wrap items-center gap-2">
+          <SuitBadge suit={card.suit} />
+          {card.dailyGrind && <span className="chip bg-orange-50 text-orange-800">Daily grind</span>}
+          {card.happyHand && <span className="chip bg-yellow-50 text-yellow-800">Happy Hand</span>}
+          {!inPlay && <span className="chip bg-stone-100 text-muted">{isWild ? 'Not active' : 'Not in play'}</span>}
+        </div>
+        <h1 className="h-page mt-2">{card.name}</h1>
+        <p className="mt-1 max-w-2xl text-muted">{card.summary}</p>
+
+        <dl className="mt-4 grid grid-cols-3 gap-2 sm:max-w-md">
+          <Stat label="Per week" value={fmtHours(card.hoursPerWeek)} />
+          <Stat label="To hire out" value={card.hireOutPerWeek !== undefined ? `${fmtDollars(card.hireOutPerWeek)}/wk` : 'n/a'} />
+          <Stat label="How often" value={FREQUENCY_LABEL[card.frequency] ?? card.frequency} />
+        </dl>
+
+        <div className="mt-5 flex flex-wrap items-center gap-3 border-t border-line pt-4">
+          <div className="flex items-center gap-2 text-sm">
+            <span className="text-muted">Owner</span>
+            <MemberChip member={owner} />
+            {cs?.ownedSince && owner && <span className="text-xs text-muted">since {fmtDate(cs.ownedSince)}</span>}
+          </div>
+          <div className="grid w-full grid-cols-2 gap-2 sm:ml-auto sm:flex sm:w-auto sm:flex-wrap">
+            {owner?.id !== me.id && (
+              <button className="btn-primary" onClick={() => run((r) => r.dealCard(card.id, me.id, me.id), `You now own ${card.name}`)}>
+                Take this card
+              </button>
+            )}
+            <button className="btn-secondary" onClick={() => setDealOpen((o) => !o)} aria-expanded={dealOpen}>
+              Deal to…
+            </button>
+            {owner && (
+              <button className="btn-danger" onClick={() => run((r) => r.releaseCard(card.id, me.id), `${card.name} released`)}>
+                Release
+              </button>
+            )}
+            <button
+              className="btn-ghost flex-1 border border-line sm:flex-none"
+              onClick={() => run((r) => r.setInPlay(card.id, !inPlay, me.id), inPlay ? 'Marked out of play' : isWild ? 'Wild card activated' : 'Back in play')}
+            >
+              {isWild ? (inPlay ? 'Deactivate' : 'Activate wild card') : inPlay ? 'Mark not in play' : 'Put back in play'}
+            </button>
+          </div>
+        </div>
+        {dealOpen && (
+          <div className="mt-3 rounded-xl bg-cream p-3">
+            <p className="mb-2 text-sm font-semibold">Deal the whole card (all of CPE) to:</p>
+            <div className="flex flex-wrap gap-2">
+              {state.members.map((m) => (
+                <DealButton key={m.id} member={m} card={card} current={owner?.id === m.id} onDone={() => setDealOpen(false)} />
+              ))}
+            </div>
+          </div>
+        )}
+      </header>
+
+      <div className="grid gap-5 lg:grid-cols-3">
+        <div className="space-y-5 lg:col-span-2">
+          <Section title="Conception, Planning, Execution">
+            <p className="mb-3 text-sm text-muted">Owning a card means holding all three. Whoever holds it doesn&apos;t need reminders.</p>
+            <div className="grid gap-3 md:grid-cols-3">
+              <Cpe letter="C" title="Conception" text={card.conception} color={suit.color} />
+              <Cpe letter="P" title="Planning" text={card.planning} color={suit.color} />
+              <Cpe letter="E" title="Execution" text={card.execution} color={suit.color} />
+            </div>
+          </Section>
+
+          <Section title="Minimum standard of care">
+            <p className="mb-2 text-sm text-muted">Starting ideas. Agree on your own version below.</p>
+            <ul className="mb-4 space-y-1.5">
+              {card.mscExamples.map((m) => (
+                <li key={m} className="flex gap-2 text-sm">
+                  <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: suit.color }} />
+                  {m}
+                </li>
+              ))}
+            </ul>
+            <EditableText
+              label="Our agreed standard"
+              placeholder="What does &quot;done&quot; look like for our family? Agree it out loud, then write it here."
+              value={cs?.agreedMsc ?? ''}
+              onSave={(t) => run((r) => r.updateMsc(card.id, t, me.id), 'Standard saved')}
+            />
+          </Section>
+
+          <Section title="Notes">
+            <EditableText
+              label="Family notes"
+              placeholder="Logins, where supplies live, the pediatrician's number…"
+              value={cs?.notes ?? ''}
+              onSave={(t) => run((r) => r.updateNotes(card.id, t, me.id), 'Notes saved')}
+            />
+          </Section>
+
+          {card.implementation.length > 0 && (
+            <Section title="Tips for running it well">
+              <ul className="space-y-2">
+                {card.implementation.map((t) => (
+                  <li key={t} className="flex gap-2 text-sm">
+                    <span className="text-brand">&#10148;</span>
+                    {t}
+                  </li>
+                ))}
+              </ul>
+              {card.notes && <p className="mt-3 text-sm text-muted">{card.notes}</p>}
+            </Section>
+          )}
+        </div>
+
+        <div className="space-y-5">
+          <Section title="Today's baseline">
+            <BaselineBlock card={card} baseline={state.baselines[card.id]} />
+          </Section>
+
+          <Section title="Age fit">
+            <p className="mb-2 text-sm text-muted">
+              Can own from age {card.minOwnerAge >= 18 ? '18 (adults)' : card.minOwnerAge}
+              {card.minHelperAge !== undefined ? `; can help from ${card.minHelperAge}` : ''}.
+            </p>
+            <AgeFitList card={card} members={state.members} />
+            {card.ageNotes && <p className="mt-2 text-xs text-muted">{card.ageNotes}</p>}
+          </Section>
+
+          <Section title="History">
+            <History events={events} memberById={memberById} />
+          </Section>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function Stat({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="rounded-xl bg-cream px-3 py-2">
+      <dt className="text-[11px] font-semibold uppercase tracking-wide text-muted">{label}</dt>
+      <dd className="font-display text-base font-bold sm:text-lg">{value}</dd>
+    </div>
+  );
+}
+
+function Cpe({ letter, title, text, color }: { letter: string; title: string; text: string; color: string }) {
+  return (
+    <div className="rounded-xl border border-line bg-white p-3">
+      <div className="mb-1.5 flex items-center gap-2">
+        <span className="flex h-7 w-7 items-center justify-center rounded-lg font-display font-bold text-white" style={{ background: color }}>
+          {letter}
+        </span>
+        <h3 className="font-semibold">{title}</h3>
+      </div>
+      <p className="text-sm leading-relaxed">{text}</p>
+    </div>
+  );
+}
+
+function DealButton({ member, card, current, onDone }: { member: Member; card: Card; current: boolean; onDone: () => void }) {
+  const { run, me } = useApp();
+  const fit = ageFit(card, member);
+  return (
+    <button
+      className={`btn-secondary ${current ? 'ring-2 ring-brand' : ''}`}
+      disabled={current}
+      onClick={async () => {
+        if (await run((r) => r.dealCard(card.id, member.id, me.id), `${card.name} dealt to ${member.name}`)) onDone();
+      }}
+      title={fit === 'own' ? undefined : fit === 'help' ? 'Young for this card: can help, not own' : 'Too young for this card'}
+    >
+      <Avatar member={member} size={20} />
+      {member.name}
+      {fit !== 'own' && <span className="text-xs font-normal text-amber-700">{fit === 'help' ? '(helper age)' : '(too young)'}</span>}
+    </button>
+  );
+}
+
+function AgeFitList({ card, members }: { card: Card; members: Member[] }) {
+  const kids = members.filter((m) => m.birthYear !== null);
+  if (kids.length === 0) return <p className="text-sm text-muted">No kids with a birth year on the roster.</p>;
+  const label = { own: 'Can own', help: 'Can help', 'not-yet': 'Not yet' } as const;
+  const style = { own: 'bg-emerald-50 text-emerald-800', help: 'bg-sky-50 text-sky-800', 'not-yet': 'bg-stone-100 text-muted' } as const;
+  return (
+    <ul className="space-y-1.5">
+      {kids.map((m) => {
+        const fit = ageFit(card, m);
+        return (
+          <li key={m.id} className="flex items-center gap-2 text-sm">
+            <Avatar member={m} size={22} />
+            <span className="font-medium">{m.name}</span>
+            <span className="text-muted">{ageOf(m)}</span>
+            <span className={`chip ml-auto ${style[fit]}`}>{label[fit]}</span>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+function EditableText({ label, value, placeholder, onSave }: { label: string; value: string; placeholder: string; onSave: (t: string) => Promise<boolean> }) {
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(value);
+  const [busy, setBusy] = useState(false);
+  if (!editing) {
+    return (
+      <div>
+        <div className="label">{label}</div>
+        {value ? (
+          <p className="whitespace-pre-wrap rounded-xl bg-brand-soft/50 px-3 py-2 text-sm">{value}</p>
+        ) : (
+          <p className="text-sm italic text-muted">Nothing yet.</p>
+        )}
+        <button
+          className="btn-ghost mt-1 px-2 py-1 text-xs"
+          onClick={() => {
+            setDraft(value);
+            setEditing(true);
+          }}
+        >
+          {value ? 'Edit' : 'Add'}
+        </button>
+      </div>
+    );
+  }
+  return (
+    <div>
+      <label className="label">
+        {label}
+        <textarea className="input mt-1 min-h-24 font-normal normal-case tracking-normal" value={draft} placeholder={placeholder} onChange={(e) => setDraft(e.target.value)} />
+      </label>
+      <div className="mt-2 flex justify-end gap-2">
+        <button className="btn-ghost" onClick={() => setEditing(false)}>
+          Cancel
+        </button>
+        <button
+          className="btn-primary"
+          disabled={busy}
+          onClick={async () => {
+            setBusy(true);
+            const ok = await onSave(draft.trim());
+            setBusy(false);
+            if (ok) setEditing(false);
+          }}
+        >
+          Save
+        </button>
+      </div>
+    </div>
+  );
+}
+
+const KIND_TEXT: Record<CardEvent['kind'], string> = {
+  taken: 'took the card',
+  dealt: 'dealt the card',
+  released: 'released the card',
+  'in-play': 'put it in play',
+  'out-of-play': 'took it out of play',
+  'msc-updated': 'updated the agreed standard',
+  'notes-updated': 'updated the notes',
+  'baseline-updated': 'updated the baseline',
+};
+
+function History({ events, memberById }: { events: CardEvent[]; memberById: Record<string, Member> }) {
+  if (events.length === 0) return <Empty>No changes yet.</Empty>;
+  const name = (id: string | null) => (id ? (memberById[id]?.name ?? 'someone') : 'Someone');
+  return (
+    <ol className="space-y-2.5">
+      {events.slice(0, 20).map((e) => (
+        <li key={e.id} className="text-sm">
+          <span className="font-semibold">{name(e.byId)}</span> {KIND_TEXT[e.kind]}
+          {e.kind === 'dealt' && e.toId ? ` to ${name(e.toId)}` : ''}
+          {e.kind === 'released' && e.fromId && e.fromId !== e.byId ? ` from ${name(e.fromId)}` : ''}
+          <div className="text-xs text-muted">{fmtDateTime(e.at)}</div>
+        </li>
+      ))}
+    </ol>
+  );
+}

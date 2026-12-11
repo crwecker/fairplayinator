@@ -1,0 +1,32 @@
+# Fairplayinator
+
+Family web app for the Fair Play household system. Static site (Vite + React 19 + TS strict +
+Tailwind v4, HashRouter) on GitHub Pages; shared state in Supabase via passcode-checked
+SECURITY DEFINER RPCs.
+
+## Commands
+
+- `npm run dev`: mock mode (no Supabase env), passcode `demo`
+- `npm run lint`, `npm run typecheck`, `npm test` (vitest), `npm run build`
+- `npm run build && npm run screenshots`: Playwright captures into `docs/screenshots/`
+
+## Layout
+
+- `src/data/types.ts`, `src/data/cards/<suit>.ts`: the static deck plus per-suit placeholder
+  baselines keyed by slot. Card ids are database keys: never rename one once shipped.
+- `src/repo/types.ts`: `AppState` + `Repo` contract; `mockRepo.ts` (localStorage) and
+  `supabaseRepo.ts` (RPC) implement it. Method names map 1:1 to `fp_*` functions.
+- `src/domain/`: pure logic (validation, accounting, age fit, placeholder mapping) with tests.
+- `supabase/migrations/0001_init.sql`: tables, RLS, RPCs. Validation there must match
+  `src/domain/validation.ts`; change both together.
+- `src/pages/`, `src/components/`: UI. Mobile-first; check 390px and 1440px.
+
+## Rules
+
+- **Copyright:** never copy or closely paraphrase text from *Fair Play* (the book or its
+  materials). All card descriptions and Playbook text are our own words. Keep the credit
+  ("Based on Fair Play by Eve Rodsky (2019)", linking https://www.fairplaylife.com) visible.
+- **Privacy:** the repo is public. No real family names, ages or birth years anywhere in it.
+  Use slots and the made-up `family.example.json`; `family.local.json` is gitignored.
+- Never commit real Supabase values; they come from GitHub Actions variables at build time.
+- The passcode is the only access control. Don't add features that imply stronger security.
