@@ -26,6 +26,8 @@ load, open the Supabase dashboard and press **Restore project**. Data is kept.
    ```
 
    Run it again any time to change the passcode. Everyone will be asked for the new one.
+   If your passcode was set under an older version of this file and is shorter than 10
+   characters, set it again now; the minimum is enforced only when a passcode is set.
 
 How it is protected: every table has Row Level Security turned on with no policies, and table
 privileges are revoked, so the public anon key cannot read or write tables directly. All
@@ -37,11 +39,14 @@ a shared or lost device like a lost house key: change the passcode.
 Brute-force limits and their trade-offs:
 
 - **Per source:** 10 wrong passcodes from one source in 15 minutes locks that source out until
-  the 15 minutes have passed. The source is Cloudflare's `cf-connecting-ip` header when present (Supabase is
-  behind Cloudflare), otherwise the **last** `X-Forwarded-For` entry (the one added by the
-  nearest proxy; earlier entries can be forged by the client), otherwise a shared `unknown`
-  bucket. Family members behind the same home Wi-Fi share one source, so a kid mistyping
-  ten times locks the whole house out for 15 minutes.
+  the 15 minutes have passed. The source is Cloudflare's `cf-connecting-ip` header (Supabase
+  is behind Cloudflare), else `x-real-ip`; IPv6 addresses are grouped by their /64, because
+  one home or phone can rotate through a whole /64. Family members behind the same home Wi-Fi
+  share one source, so a kid mistyping ten times locks the whole house out for 15 minutes.
+  If neither header is present the function falls back to the **last** `X-Forwarded-For`
+  entry (earlier entries can be forged by the client), or to `unknown`. Those sources can't
+  be trusted to belong to one person, so they get **no** per-source limit, only the global
+  cap below. Step 3a checks that your project sends the trusted headers.
 - **Global cap:** 200 wrong passcodes from all sources together in 15 minutes locks
   **everyone** out until the window passes. This limits guessing spread across many IP
   addresses, at the cost that an attacker can deliberately lock the family out for a while.
@@ -62,6 +67,53 @@ Data API** for the URL and **API Keys** for the key):
 
 The anon key is designed to be public; it ends up inside the static site. Even so, don't
 commit it to the repo: it belongs in GitHub variables.
+
+## 3a. Check the lockout sees real client IPs
+
+Do this once, after step 3. It confirms Supabase passes your real IP to the database, which
+the per-source lockout relies on.
+
+1. In the SQL editor, create a temporary function:
+
+   ```sql
+   create function public.fp_tmp_headers() returns json
+   language sql security definer set search_path = '' as
+   $$ select current_setting('request.headers', true)::json $$;
+   revoke all on function public.fp_tmp_headers() from public;
+   grant execute on function public.fp_tmp_headers() to anon;
+   ```
+
+2. From a terminal at home (replace the URL and key with yours from step 3):
+
+   ```sh
+   curl -s -X POST 'https://YOUR-PROJECT.supabase.co/rest/v1/rpc/fp_tmp_headers' \
+     -H "apikey: YOUR_ANON_KEY" \
+     -H "Authorization: Bearer YOUR_ANON_KEY" \
+     -H 'Content-Type: application/json' -d '{}'
+   ```
+
+   (A new `sb_publishable_…` key goes in `apikey` only; drop the `Authorization` line.)
+
+3. In the JSON that comes back, `cf-connecting-ip` (or `x-real-ip`) should be your public IP
+   (compare with a "what is my IP" site). If neither header is there, the per-source lockout
+   is off and only the global cap applies; the app still works.
+
+4. Remove the function:
+
+   ```sql
+   drop function public.fp_tmp_headers();
+   ```
+
+## Locked out?
+
+If the family is locked out (for example after an attack tripped the global cap, or someone
+mistyped ten times), clear the failed-attempt log in the SQL editor:
+
+```sql
+delete from public.auth_attempt;
+```
+
+Then reload the app. Saved passcodes are kept while locked, so nobody has to re-enter it.
 
 ## 4. Configure GitHub
 
