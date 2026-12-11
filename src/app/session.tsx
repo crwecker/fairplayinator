@@ -1,7 +1,8 @@
 /* eslint-disable react-refresh/only-export-components */
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import type { AppState, Member, Repo } from '../repo/types';
+import type { AppState, Member, Repo, VerifyResult } from '../repo/types';
 import { RepoError } from '../repo/types';
+import { trailingThrottle } from './throttle';
 
 const SESSION_KEY = 'fairplayinator.session';
 
@@ -33,6 +34,13 @@ export interface Toast {
   text: string;
 }
 
+export interface LoadError {
+  kind: 'locked' | 'failed';
+  message: string;
+}
+
+const LOCKED_TEXT = 'Too many tries. Wait 15 minutes and try again.';
+
 interface SessionValue {
   repo: Repo;
   passcode: string | null;
@@ -40,7 +48,10 @@ interface SessionValue {
   loading: boolean;
   me: Member | null;
   memberById: Record<string, Member>;
-  signIn(passcode: string): Promise<boolean>;
+  signIn(passcode: string): Promise<VerifyResult | 'error'>;
+  /** Set when the state couldn't be loaded: 'locked' (too many tries; passcode kept) or a failure. */
+  loadError: LoadError | null;
+  retryLoad(): void;
   pickMember(id: string): void;
   switchPerson(): void;
   signOut(): void;
@@ -57,6 +68,8 @@ export function SessionProvider({ repo, children }: { repo: Repo; children: Reac
   const [session, setSession] = useState<StoredSession>(readSession);
   const [state, setState] = useState<AppState | null>(null);
   const [toasts, setToasts] = useState<Toast[]>([]);
+  const [loadError, setLoadError] = useState<LoadError | null>(null);
+  const [loadAttempt, setLoadAttempt] = useState(0);
   const toastId = useRef(0);
 
   const pushToast = useCallback((kind: Toast['kind'], text: string) => {
@@ -74,15 +87,21 @@ export function SessionProvider({ repo, children }: { repo: Repo; children: Reac
     repo.setPasscode(session.passcode);
   }, [repo, session.passcode]);
 
+  // Only a rejected passcode signs you out. 'locked' keeps the stored passcode: the
+  // lock is temporary and the passcode may well be right.
   const handleError = useCallback(
     (e: unknown) => {
-      if (e instanceof RepoError && (e.code === 'unauthorized' || e.code === 'locked')) {
-        update({ passcode: null, memberId: session.memberId });
+      if (e instanceof RepoError && e.code === 'unauthorized') {
+        setSession((cur) => {
+          const next = { passcode: null, memberId: cur.memberId };
+          writeSession(next);
+          return next;
+        });
         setState(null);
       }
-      pushToast('error', e instanceof Error ? e.message : 'Something went wrong.');
+      pushToast('error', e instanceof RepoError && e.code === 'locked' ? LOCKED_TEXT : e instanceof Error ? e.message : 'Something went wrong.');
     },
-    [pushToast, update, session.memberId],
+    [pushToast],
   );
 
   const refresh = useCallback(async () => {
@@ -101,29 +120,48 @@ export function SessionProvider({ repo, children }: { repo: Repo; children: Reac
     repo.setPasscode(session.passcode);
     repo
       .getState()
-      .then((s) => !cancelled && setState(s))
-      .catch((e) => !cancelled && handleError(e));
+      .then((s) => {
+        if (cancelled) return;
+        setLoadError(null);
+        setState(s);
+      })
+      .catch((e) => {
+        if (cancelled) return;
+        if (e instanceof RepoError && e.code === 'unauthorized') handleError(e);
+        else if (e instanceof RepoError && e.code === 'locked') setLoadError({ kind: 'locked', message: LOCKED_TEXT });
+        else setLoadError({ kind: 'failed', message: e instanceof Error ? e.message : String(e) });
+      });
     return () => {
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [repo, session.passcode]);
+  }, [repo, session.passcode, loadAttempt]);
+
+  // Keep the latest refresh in a ref so the subscription below depends only on the
+  // repo and passcode (switching person must not tear it down and drop a pending refetch).
+  const refreshRef = useRef(refresh);
+  useEffect(() => {
+    refreshRef.current = refresh;
+  }, [refresh]);
 
   // Live updates: other clients ping after each change; also refetch on focus/visibility.
   useEffect(() => {
     if (!session.passcode) return;
-    const off = repo.onRemoteChange(() => void refresh());
+    // Pings can arrive in bursts (e.g. a seed); refetch at most once per 2s, trailing.
+    const throttled = trailingThrottle(() => void refreshRef.current(), 2000);
+    const off = repo.onRemoteChange(throttled.call);
     const onVisible = () => {
-      if (document.visibilityState === 'visible') void refresh();
+      if (document.visibilityState === 'visible') void refreshRef.current();
     };
     window.addEventListener('focus', onVisible);
     document.addEventListener('visibilitychange', onVisible);
     return () => {
       off();
+      throttled.cancel();
       window.removeEventListener('focus', onVisible);
       document.removeEventListener('visibilitychange', onVisible);
     };
-  }, [repo, session.passcode, refresh]);
+  }, [repo, session.passcode]);
 
   const memberById = useMemo(
     () => Object.fromEntries((state?.members ?? []).map((m) => [m.id, m])),
@@ -140,14 +178,18 @@ export function SessionProvider({ repo, children }: { repo: Repo; children: Reac
     memberById,
     async signIn(passcode) {
       try {
-        const ok = await repo.verifyPasscode(passcode);
-        if (ok) update({ passcode, memberId: session.memberId });
-        return ok;
+        const result = await repo.verifyPasscode(passcode);
+        if (result === 'ok') {
+          setLoadError(null);
+          update({ passcode, memberId: session.memberId });
+        }
+        return result;
       } catch (e) {
         handleError(e);
-        return false;
+        return 'error';
       }
     },
+    loadError,
     pickMember(id) {
       update({ passcode: session.passcode, memberId: id });
     },
@@ -159,6 +201,10 @@ export function SessionProvider({ repo, children }: { repo: Repo; children: Reac
       setState(null);
     },
     refresh,
+    retryLoad() {
+      setLoadError(null);
+      setLoadAttempt((n) => n + 1);
+    },
     async run(fn, okText) {
       try {
         await fn(repo);

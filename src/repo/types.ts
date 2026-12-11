@@ -110,6 +110,8 @@ export interface CheckInInput {
   notes: string;
 }
 
+export type VerifyResult = 'ok' | 'unauthorized' | 'locked';
+
 /** Errors with a stable code so the UI can react (e.g. bounce to login on 'unauthorized'). */
 export type RepoErrorCode = 'unauthorized' | 'locked' | 'invalid' | 'network';
 
@@ -130,8 +132,8 @@ export class RepoError extends Error {
 export interface Repo {
   readonly mode: 'mock' | 'supabase';
   setPasscode(passcode: string | null): void;
-  /** fp_verify_passcode */
-  verifyPasscode(passcode: string): Promise<boolean>;
+  /** fp_verify_passcode: 'locked' after too many wrong tries (15-minute window). */
+  verifyPasscode(passcode: string): Promise<VerifyResult>;
   /** fp_get_state */
   getState(): Promise<AppState>;
   /** fp_deal_card: whole CPE to `toId`. Logs 'taken' when toId === byId, else 'dealt'. */

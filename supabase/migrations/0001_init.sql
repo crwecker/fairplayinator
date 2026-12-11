@@ -25,8 +25,10 @@
 --     the anon key (PostgREST /rest/v1/<table>) is denied. RLS is deliberately NOT
 --     forced: the SECURITY DEFINER functions run as the table owner and rely on the
 --     owner bypass.
---   * Brute force: 10 wrong passcodes from one source (first X-Forwarded-For entry)
---     within 15 minutes locks that source out for the rest of the window.
+--   * Brute force: 10 wrong passcodes from one trusted source (cf-connecting-ip or
+--     x-real-ip; IPv6 grouped by /64) within 15 minutes locks that source out; 200
+--     wrong passcodes from all sources within 15 minutes locks everyone out. See
+--     fp__check_passcode. If you get locked out: delete from public.auth_attempt;
 --   * Auth failures and validation failures are RETURNED as jsonb, never raised:
 --       {"ok":false,"error":"unauthorized"}   wrong passcode
 --       {"ok":false,"error":"locked"}         too many wrong attempts
@@ -147,6 +149,27 @@ revoke all on sequence public.card_event_id_seq from public, anon, authenticated
 
 -- Returns 'ok' | 'unauthorized' | 'locked'. Records failed attempts. Never raises
 -- on a bad passcode, so the attempt row is committed by the caller's transaction.
+--
+-- Source of an attempt, most trusted first:
+--   1. cf-connecting-ip  (set by Cloudflare, which fronts Supabase; clients can't forge it)
+--   2. x-real-ip         (set by Supabase's own proxy)
+--   3. the LAST x-forwarded-for entry (appended by the nearest proxy; earlier
+--      entries are client-controlled)
+--   4. 'unknown'
+-- IPv6 sources are grouped by /64, since one household or phone usually gets a
+-- whole /64 and can rotate addresses inside it freely.
+--
+-- Limits:
+--   * Per source: 10 failures in 15 minutes locks that source. Applied ONLY when
+--     the source came from a trusted header (1 or 2). An x-forwarded-for-only or
+--     'unknown' source may be forged or shared by unrelated people, so keying a
+--     lockout on it would either be dodgeable or lock out bystanders; those
+--     attempts are still logged and count toward the global cap.
+--   * Global: 200 failures across all sources in 15 minutes locks everyone. This
+--     caps distributed guessing, at the cost of a possible family-wide 15-minute
+--     lockout during an attack.
+-- The check + insert is serialized with a transaction-level advisory lock so
+-- parallel requests can't overshoot the limits.
 create or replace function public.fp__check_passcode(p_passcode text)
 returns text
 language plpgsql
@@ -156,26 +179,50 @@ as $$
 declare
   v_headers  json;
   v_source   text;
+  v_trusted  boolean := true;
+  v_xff      text[];
   v_hash     text;
   v_recent   integer;
+  v_global   integer;
 begin
   begin
     v_headers := nullif(current_setting('request.headers', true), '')::json;
   exception when others then
     v_headers := null;  -- malformed header JSON: treat as unknown source
   end;
+
   v_source := coalesce(
-    nullif(pg_catalog.btrim(pg_catalog.split_part(v_headers ->> 'x-forwarded-for', ',', 1)), ''),
-    'unknown');
+    nullif(pg_catalog.btrim(v_headers ->> 'cf-connecting-ip'), ''),
+    nullif(pg_catalog.btrim(v_headers ->> 'x-real-ip'), ''));
+  if v_source is null then
+    v_trusted := false;
+    v_xff := pg_catalog.string_to_array(v_headers ->> 'x-forwarded-for', ',');
+    if v_xff is not null and pg_catalog.cardinality(v_xff) > 0 then
+      v_source := nullif(pg_catalog.btrim(v_xff[pg_catalog.cardinality(v_xff)]), '');
+    end if;
+  end if;
+  v_source := coalesce(v_source, 'unknown');
+
+  -- IPv6: key on the /64. Junk that isn't an address keeps its raw text.
+  if pg_catalog.strpos(v_source, ':') > 0 then
+    begin
+      v_source := pg_catalog.set_masklen(v_source::inet, 64)::cidr::text;
+    exception when others then
+      null;
+    end;
+  end if;
+
+  -- One auth check at a time (held until the calling transaction ends).
+  perform pg_catalog.pg_advisory_xact_lock(7239150412);
 
   -- Opportunistic pruning.
   delete from public.auth_attempt where at < now() - interval '1 day';
 
-  select count(*) into v_recent
+  select count(*) filter (where source = v_source), count(*)
+    into v_recent, v_global
     from public.auth_attempt
-   where source = v_source
-     and at > now() - interval '15 minutes';
-  if v_recent >= 10 then
+   where at > now() - interval '15 minutes';
+  if v_global >= 200 or (v_trusted and v_recent >= 10) then
     return 'locked';
   end if;
 
@@ -292,14 +339,24 @@ $$;
 -- Public RPCs
 -- -----------------------------------------------------------------------------
 
-create or replace function public.fp_verify_passcode(p_passcode text)
-returns boolean
+-- Returns {"ok":true} or {"ok":false,"error":"unauthorized"|"locked"}.
+-- (Dropped first because an earlier draft returned boolean; CREATE OR REPLACE
+-- cannot change a return type. Grants are re-applied at the end of this file.)
+drop function if exists public.fp_verify_passcode(text);
+create function public.fp_verify_passcode(p_passcode text)
+returns jsonb
 language plpgsql
 security definer
 set search_path = ''
 as $$
+declare
+  v_auth text;
 begin
-  return public.fp__check_passcode(p_passcode) = 'ok';
+  v_auth := public.fp__check_passcode(p_passcode);
+  if v_auth = 'ok' then
+    return jsonb_build_object('ok', true);
+  end if;
+  return jsonb_build_object('ok', false, 'error', v_auth);
 end;
 $$;
 
@@ -856,10 +913,17 @@ begin
   end if;
 
   -- 1. Their baselines become placeholders again (before the shares disappear).
+  --    A baseline left with no shares at all is removed ("not recorded yet"),
+  --    so it can't be mistaken for a deliberate "nobody does this".
   update public.baseline_card bc
      set is_placeholder = true, updated_at = now()
    where exists (select 1 from public.baseline_share bs
                   where bs.card_id = bc.card_id and bs.member_id = p_member_id);
+  delete from public.baseline_card bc
+   where exists (select 1 from public.baseline_share bs
+                  where bs.card_id = bc.card_id and bs.member_id = p_member_id)
+     and not exists (select 1 from public.baseline_share bs
+                      where bs.card_id = bc.card_id and bs.member_id <> p_member_id);
   delete from public.baseline_share where member_id = p_member_id;
 
   -- 2. Release every card they own, logging while from_id is still valid
@@ -893,8 +957,8 @@ security definer
 set search_path = ''
 as $$
 begin
-  if p_new is null or char_length(p_new) < 4 then
-    raise exception 'Passcode must be at least 4 characters.';
+  if p_new is null or char_length(p_new) < 10 then
+    raise exception 'Passcode must be at least 10 characters (a short passphrase works well).';
   end if;
   insert into public.app_secret (id, passcode_hash, updated_at)
   values (true, extensions.crypt(p_new, extensions.gen_salt('bf')), now())

@@ -4,13 +4,24 @@ import type { Card } from '../data/types';
 import type { BaselineCard, BaselineShare } from '../repo/types';
 import { Avatar, PlaceholderBadge, SplitBar } from './bits';
 
+function sharesTotal(b: BaselineCard | undefined): number {
+  return (b?.shares ?? []).reduce((a, s) => a + s.percent, 0);
+}
+
 /** Who does this card today: a read-only split, or a compact percent-per-person editor. */
 export function BaselineSplitView({ baseline }: { baseline: BaselineCard | undefined }) {
   const { memberById } = useApp();
   if (!baseline) return <p className="text-sm text-muted">Not recorded yet.</p>;
-  if (baseline.shares.length === 0) return <p className="text-sm text-muted">Nobody does this today.</p>;
+  const total = sharesTotal(baseline);
+  if (baseline.shares.length === 0) {
+    // An empty confirmed baseline is a deliberate "nobody"; an empty placeholder is leftover.
+    return baseline.isPlaceholder ? (
+      <p className="text-sm font-semibold text-rose-700">Needs redoing.</p>
+    ) : (
+      <p className="text-sm text-muted">Nobody does this today.</p>
+    );
+  }
   const sorted = [...baseline.shares].sort((a, b) => b.percent - a.percent);
-  const total = sorted.reduce((a, s) => a + s.percent, 0);
   return (
     <div className="space-y-2">
       {total !== 100 && (
@@ -58,9 +69,11 @@ export function BaselineEditor({ card, baseline, onDone }: { card: Card; baselin
     <div className="space-y-3">
       <div className="grid grid-cols-1 gap-1.5 min-[420px]:grid-cols-2">
         {state.members.map((m) => (
-          <label key={m.id} className="flex items-center gap-2 rounded-xl border border-line bg-white px-2.5 py-1.5">
+          <div key={m.id} className="flex items-center gap-2 rounded-xl border border-line bg-white px-2.5 py-1.5">
             <Avatar member={m} size={22} />
-            <span className="min-w-0 flex-1 truncate text-sm font-medium">{m.name}</span>
+            <label htmlFor={`pct-${card.id}-${m.id}`} className="min-w-0 flex-1 truncate text-sm font-medium">
+              {m.name}
+            </label>
             <button type="button" className="btn-ghost h-7 w-7 p-0" aria-label={`Less for ${m.name}`} onClick={() => setFor(m.id, (values[m.id] ?? 0) - 5)}>
               −
             </button>
@@ -72,12 +85,12 @@ export function BaselineEditor({ card, baseline, onDone }: { card: Card; baselin
               className="w-14 rounded-lg border border-line px-1.5 py-1 text-right text-base tabular-nums sm:text-sm"
               value={values[m.id] ?? 0}
               onChange={(e) => setFor(m.id, Number(e.target.value))}
-              aria-label={`${m.name} percent`}
+              id={`pct-${card.id}-${m.id}`}
             />
             <button type="button" className="btn-ghost h-7 w-7 p-0" aria-label={`More for ${m.name}`} onClick={() => setFor(m.id, (values[m.id] ?? 0) + 5)}>
               +
             </button>
-          </label>
+          </div>
         ))}
       </div>
       <div className="flex flex-wrap items-center gap-2">
@@ -85,7 +98,7 @@ export function BaselineEditor({ card, baseline, onDone }: { card: Card; baselin
           Total {total}%{total === 0 ? ' (nobody)' : valid ? '' : ' (must be 100)'}
         </span>
         <div className="ml-auto flex flex-wrap gap-2">
-          {baseline?.isPlaceholder && baseline.shares.length > 0 && (
+          {baseline?.isPlaceholder && sharesTotal(baseline) === 100 && (
             <button className="btn-secondary" disabled={busy} onClick={() => save(baseline.shares)} title="Keep the guess as the real baseline">
               Confirm guess
             </button>

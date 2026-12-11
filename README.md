@@ -60,8 +60,8 @@ npm run build && npm run screenshots   # Playwright, writes docs/screenshots/*.p
 - **Shared state** is in Supabase (free tier), called from the browser with the public anon key.
   Tables have Row Level Security on with no policies, so the anon key cannot touch them
   directly. Every read and write goes through `SECURITY DEFINER` RPC functions (`fp_*`) that
-  first check the family passcode against a bcrypt hash. Ten wrong passcodes from one network
-  in 15 minutes locks it out for the rest of that window. See
+  first check the family passcode against a bcrypt hash. Wrong guesses are rate-limited per
+  network and globally (details in the setup guide). See
   [`supabase/migrations/0001_init.sql`](supabase/migrations/0001_init.sql).
 - **Live updates**: after each change the client sends a data-free "changed" ping on a Supabase
   Realtime broadcast channel; other open clients refetch. Clients also refetch on focus.
@@ -76,7 +76,8 @@ Setting up the real backend and deploying: [`docs/SUPABASE_SETUP.md`](docs/SUPAB
 ## Security and privacy
 
 - **The family passcode is the only protection.** Anyone who has it can read and change
-  everything. "Who are you?" after login is a convenience, not authentication. Don't store
+  everything. "Who are you?" after login is a convenience, not authentication. The passcode
+  is kept in the browser's localStorage on each device until someone signs out. Don't store
   anything sensitive in card notes.
 - The anon key and project URL are public by design (they ship inside the static site).
 - The repository is public, so it contains **no real family names or ages**. The example roster

@@ -11,6 +11,7 @@ import type {
   Member,
   MemberInput,
   Repo,
+  VerifyResult,
 } from './types';
 import { RepoError } from './types';
 import {
@@ -24,6 +25,8 @@ import {
 
 export const MOCK_PASSCODE = 'demo';
 export const MOCK_STORAGE_KEY = 'fairplayinator.mock.v1';
+const LOCK_AFTER = 10;
+const LOCK_WINDOW_MS = 15 * 60 * 1000;
 
 export interface KeyValueStore {
   getItem(key: string): string | null;
@@ -47,6 +50,7 @@ export class MockRepo implements Repo {
   private passcode: string | null = null;
   private readonly opts: Required<MockRepoOptions>;
   private listeners = new Set<() => void>();
+  private failures: number[] = [];
 
   constructor(opts: MockRepoOptions) {
     this.opts = {
@@ -60,8 +64,14 @@ export class MockRepo implements Repo {
     this.passcode = passcode;
   }
 
-  async verifyPasscode(passcode: string): Promise<boolean> {
-    return passcode === MOCK_PASSCODE;
+  /** Same limits as fp__check_passcode (per browser here: 10 failures in 15 minutes). */
+  async verifyPasscode(passcode: string): Promise<VerifyResult> {
+    const now = this.opts.now().getTime();
+    this.failures = this.failures.filter((t) => now - t < LOCK_WINDOW_MS);
+    if (this.failures.length >= LOCK_AFTER) return 'locked';
+    if (passcode === MOCK_PASSCODE) return 'ok';
+    this.failures.push(now);
+    return 'unauthorized';
   }
 
   async getState(): Promise<AppState> {
@@ -201,6 +211,8 @@ export class MockRepo implements Repo {
           b.shares = b.shares.filter((x) => x.memberId !== memberId);
           b.isPlaceholder = true;
           b.updatedAt = at;
+          // Nothing left: back to "not recorded yet" rather than a deliberate "nobody".
+          if (b.shares.length === 0) delete s.baselines[b.cardId];
         }
       }
       for (const c of s.checkIns) {

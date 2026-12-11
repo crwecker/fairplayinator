@@ -4,7 +4,7 @@
 // ping on a Realtime channel so other open tabs refetch.
 
 import { createClient, type RealtimeChannel, type SupabaseClient } from '@supabase/supabase-js';
-import type { AppState, BaselineShare, CheckInInput, MemberInput, Repo } from './types';
+import type { AppState, BaselineShare, CheckInInput, MemberInput, Repo, VerifyResult } from './types';
 import { RepoError } from './types';
 
 const CHANNEL = 'fairplayinator-changes';
@@ -40,10 +40,12 @@ export class SupabaseRepo implements Repo {
     this.passcode = passcode;
   }
 
-  async verifyPasscode(passcode: string): Promise<boolean> {
+  async verifyPasscode(passcode: string): Promise<VerifyResult> {
     const { data, error } = await this.client.rpc('fp_verify_passcode', { p_passcode: passcode });
     if (error) throw new RepoError('network', error.message);
-    return data === true;
+    const r = data as RpcResult;
+    if (r?.ok) return 'ok';
+    return r?.error === 'locked' ? 'locked' : 'unauthorized';
   }
 
   async getState(): Promise<AppState> {
@@ -134,7 +136,7 @@ export class SupabaseRepo implements Repo {
         code === 'unauthorized'
           ? 'The family passcode was rejected.'
           : code === 'locked'
-            ? 'Too many wrong passcodes from this network. Try again in 15 minutes.'
+            ? 'Too many tries. Wait 15 minutes and try again.'
             : (r?.message ?? 'That change was not accepted.');
       throw new RepoError(code, msg);
     }
