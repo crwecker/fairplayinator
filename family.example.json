@@ -1,0 +1,12 @@
+{
+  "_comment": "Made-up example household used in demo (mock) mode. Copy to family.local.json (gitignored) to try your own roster locally. Never commit real names.",
+  "members": [
+    { "name": "Jordan", "role": "parent", "slot": "p1", "color": "#2563eb" },
+    { "name": "Riley", "role": "parent", "slot": "p2", "color": "#db2777" },
+    { "name": "Morgan", "role": "adult", "slot": "a1", "color": "#7c3aed" },
+    { "name": "Avery", "role": "teen", "birthYear": 2009, "slot": "t1", "color": "#059669" },
+    { "name": "Quinn", "role": "teen", "birthYear": 2009, "slot": "t2", "color": "#0891b2" },
+    { "name": "Parker", "role": "teen", "birthYear": 2013, "slot": "m1", "color": "#ea580c" },
+    { "name": "Rowan", "role": "child", "birthYear": 2015, "slot": "k1", "color": "#ca8a04" }
+  ]
+}

@@ -1,0 +1,83 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-display: ui-serif, "Iowan Old Style", "Palatino Linotype", Georgia, serif;
+
+  --color-cream: #fdf8f1;
+  --color-paper: #fffdf9;
+  --color-ink: #2b2118;
+  --color-muted: #75665a;
+  --color-line: #eadfd2;
+  --color-brand: #b45309;
+  --color-brand-dark: #8a3c05;
+  --color-brand-soft: #fdecd3;
+
+  --color-suit-home: #c2410c;
+  --color-suit-out: #0369a1;
+  --color-suit-caregiving: #be123c;
+  --color-suit-magic: #7e22ce;
+  --color-suit-wild: #047857;
+  --color-suit-unicorn: #c026d3;
+}
+
+html {
+  background: var(--color-cream);
+  color: var(--color-ink);
+  -webkit-tap-highlight-color: transparent;
+}
+
+body {
+  font-family: var(--font-sans);
+  min-height: 100dvh;
+}
+
+
+/* Shared building blocks (Tailwind v4 custom utilities) */
+@utility card-surface {
+  @apply rounded-2xl border border-line bg-paper shadow-[0_1px_2px_rgba(60,40,20,0.06)];
+}
+@utility btn {
+  @apply inline-flex items-center justify-center gap-1.5 rounded-xl px-3.5 py-2 text-sm font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50;
+}
+@utility btn-primary {
+  @apply btn bg-brand text-white hover:bg-brand-dark;
+}
+@utility btn-secondary {
+  @apply btn border border-line bg-white text-ink hover:bg-brand-soft;
+}
+@utility btn-ghost {
+  @apply btn text-muted hover:bg-brand-soft hover:text-ink;
+}
+@utility btn-danger {
+  @apply btn border border-rose-200 bg-white text-rose-700 hover:bg-rose-50;
+}
+@utility input {
+  @apply w-full rounded-xl border border-line bg-white px-3 py-2 text-base text-ink placeholder:text-muted/70 focus:border-brand focus:ring-2 focus:ring-brand/20 focus:outline-none sm:text-sm;
+}
+@utility label {
+  @apply mb-1 block text-xs font-semibold tracking-wide text-muted uppercase;
+}
+@utility chip {
+  @apply inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold;
+}
+@utility h-page {
+  @apply font-display text-2xl font-bold tracking-tight sm:text-3xl;
+}
+@utility h-section {
+  @apply font-display text-lg font-bold;
+}
+@utility prose-fp {
+  & p {
+    @apply mb-3 leading-relaxed;
+  }
+  & ul {
+    @apply mb-3 list-disc space-y-1 pl-5;
+  }
+  & ol {
+    @apply mb-3 list-decimal space-y-1 pl-5;
+  }
+  & a {
+    @apply font-semibold text-brand;
+  }
+}
