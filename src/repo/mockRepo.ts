@@ -14,6 +14,7 @@ import type {
   VerifyResult,
 } from './types';
 import { RepoError } from './types';
+import { cardsById } from '../data/cards';
 import {
   normalizeShares,
   validateCardId,
@@ -83,6 +84,7 @@ export class MockRepo implements Repo {
   async dealCard(cardId: string, toId: string, byId: string): Promise<void> {
     this.mutate(byId, (s, at) => {
       check(validateCardId(cardId));
+      if (cardsById[cardId]?.expected) throw invalid('Expected cards belong to everyone and are not dealt.');
       if (!s.members.some((m) => m.id === toId)) throw invalid('Unknown member.');
       const cs = cardState(s, cardId, at);
       if (cs.ownerId === toId) return false;

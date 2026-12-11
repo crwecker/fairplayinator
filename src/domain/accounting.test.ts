@@ -144,6 +144,8 @@ describe('pay', () => {
     expect(effectivePay(cards[0], cs('dishes', null, null, 0)).weekly).toBe(0);
     expect(effectivePay(cards[1], cs('rides', null, null, 750))).toMatchObject({ weekly: 7.5, label: '$7.50/week', source: 'override' });
     expect(effectivePay(cards[5], cs('own-room', null, null, 500)).weekly).toBe(0);
+    // Unicorn Space time is never paid, even with a parent override.
+    expect(effectivePay(cards[4], cs('painting', null, null, 500)).weekly).toBe(0);
   });
 });
 

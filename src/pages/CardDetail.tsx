@@ -177,7 +177,7 @@ function CardDetail({ card }: { card: Card }) {
             </Section>
           )}
 
-          {!card.expected && (
+          {!card.expected && card.suit !== 'unicorn' && (
             <Section title="Allowance">
               <AllowanceBlock card={card} />
             </Section>
@@ -206,7 +206,7 @@ function AllowanceBlock({ card }: { card: Card }) {
   const cs = state.cardStates[card.id];
   const pay = effectivePay(card, cs);
   const [editing, setEditing] = useState(false);
-  const [dollars, setDollars] = useState(pay.weekly > 0 ? String(pay.weekly) : '');
+  const [dollars, setDollars] = useState('');
   const isParent = me.role === 'parent';
   const defaultText = payLabel(card) || 'unpaid';
 
@@ -263,7 +263,11 @@ function AllowanceBlock({ card }: { card: Card }) {
             </div>
           </div>
         ) : (
-          <button className="btn-ghost px-2 py-1 text-xs" onClick={() => setEditing(true)}>
+          <button className="btn-ghost px-2 py-1 text-xs" onClick={() => {
+              // Start from the current amount each time, rounded to cents (3 × 0.2 is 0.6000000000000001).
+              setDollars(pay.weekly > 0 ? String(Math.round(pay.weekly * 100) / 100) : '');
+              setEditing(true);
+            }}>
             Edit allowance
           </button>
         ))}

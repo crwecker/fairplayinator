@@ -21,7 +21,8 @@ export function payLabel(card: Pick<Card, 'pay' | 'expected'>): string {
 }
 
 export function effectivePay(card: Card, cs?: Pick<CardState, 'payCents'> | null): EffectivePay {
-  if (card.expected) return { weekly: 0, source: 'none', label: '' };
+  // Expected cards and Unicorn Space time are never paid, whatever an override says.
+  if (card.expected || card.suit === 'unicorn') return { weekly: 0, source: 'none', label: '' };
   const cents = cs?.payCents ?? null;
   if (cents !== null) {
     if (cents === 0) return { weekly: 0, source: 'override', label: '' };

@@ -68,6 +68,10 @@ describe('MockRepo take / deal / release', () => {
     await expect(repo.dealCard('Bad Id', 'a', 'a')).rejects.toMatchObject({ code: 'invalid' });
     await expect(repo.dealCard('dishes', 'a', 'ghost')).rejects.toMatchObject({ code: 'invalid' });
   });
+
+  it('refuses to deal an expected personal card', async () => {
+    await expect(repo.dealCard('own-room', 'b', 'a')).rejects.toMatchObject({ code: 'invalid' });
+  });
 });
 
 describe('MockRepo baselines', () => {
