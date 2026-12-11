@@ -23,7 +23,7 @@ export function AccountingPage() {
       <div>
         <h1 className="h-page">Balance</h1>
         <p className="mt-1 max-w-2xl text-muted">
-          Weekly workload per person: who does it today (baseline) next to who owns it now. All time is equal, so hours are the
+          Weekly workload per person: who does it today (baseline) next to who owns it now. Every hour counts the same, so hours are the
           real measure; dollars (what it would cost to hire out) are a secondary lens.
         </p>
       </div>

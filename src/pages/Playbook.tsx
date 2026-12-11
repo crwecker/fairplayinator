@@ -59,20 +59,21 @@ export function PlaybookPage() {
 
         <article className="prose-fp space-y-5">
           <Chapter id="rules" title="The four rules">
+            <p className="text-sm text-muted">The book frames the system around four rules; here they are in our words.</p>
             <div className="grid gap-3 sm:grid-cols-2">
-              <Rule n={1} title="All time is created equal">
+              <Rule n={1} title="Every hour counts the same">
                 An hour spent on a school form is worth exactly as much as an hour at a paying job or an hour at practice. Nobody&apos;s
                 time is the &quot;flexible&quot; time that soaks up whatever is left over.
               </Rule>
-              <Rule n={2} title="Reclaim your right to be interesting">
+              <Rule n={2} title="Everyone gets time of their own">
                 Everyone in the house, grown-ups and kids, deserves protected time for something that is theirs alone. We call it
                 unicorn space, and it is a goal of the system, not a reward for finishing chores.
               </Rule>
-              <Rule n={3} title="Start where you are now">
+              <Rule n={3} title="Begin from today, no blame">
                 No guilt about how things got lopsided. We record who does what today, honestly, and move forward from there. The
                 baseline is a starting line.
               </Rule>
-              <Rule n={4} title="Establish your values and standards">
+              <Rule n={4} title="Agree what good enough means">
                 We decide together what matters to our family and what &quot;good enough&quot; looks like for each job. Then the
                 owner meets that bar their own way.
               </Rule>

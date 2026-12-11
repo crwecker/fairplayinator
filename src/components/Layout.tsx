@@ -1,4 +1,4 @@
-import { NavLink, Outlet, Link } from 'react-router';
+import { NavLink, Outlet, Link, useLocation } from 'react-router';
 import { useApp, useSession } from '../app/session';
 import { Avatar } from './bits';
 import { Icon, type IconName } from './Icon';
@@ -92,20 +92,22 @@ export function Layout() {
           {NAV.filter((n) => n.phone).map((n) => (
             <TabLink key={n.to} to={n.to} label={n.label} icon={n.icon} end={n.to === '/'} />
           ))}
-          <TabLink to="/more" label="More" icon="more" />
+          <TabLink to="/more" label="More" icon="more" alsoActive={NAV.filter((n) => !n.phone).map((n) => n.to)} />
         </div>
       </nav>
     </div>
   );
 }
 
-function TabLink({ to, label, icon, end }: { to: string; label: string; icon: IconName; end?: boolean }) {
+function TabLink({ to, label, icon, end, alsoActive = [] }: { to: string; label: string; icon: IconName; end?: boolean; alsoActive?: string[] }) {
+  const { pathname } = useLocation();
+  const extra = alsoActive.some((p) => pathname === p || pathname.startsWith(`${p}/`));
   return (
     <NavLink
       to={to}
       end={end}
       className={({ isActive }) =>
-        `flex flex-col items-center gap-0.5 py-2 text-[11px] font-semibold ${isActive ? 'text-brand' : 'text-muted'}`
+        `flex flex-col items-center gap-0.5 py-2 text-[11px] font-semibold ${isActive || extra ? 'text-brand' : 'text-muted'}`
       }
     >
       <Icon name={icon} className="h-6 w-6" />

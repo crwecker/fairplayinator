@@ -1,4 +1,4 @@
-// Pure workload accounting. All time is equal, so hours are the main measure; dollars
+// Pure workload accounting. Every hour counts the same, so hours are the main measure; dollars
 // (rough cost to hire out) are secondary. Unicorn cards are personal time, not workload,
 // and cards that are not in play (wild cards until activated) are excluded.
 

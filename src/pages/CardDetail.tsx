@@ -4,7 +4,7 @@ import { useApp } from '../app/session';
 import { cardsById } from '../data/cards';
 import type { Card } from '../data/types';
 import { isInPlay } from '../domain/accounting';
-import { ageFit, ageOf } from '../domain/age';
+import { ageFit, ageOf, isKidRole } from '../domain/age';
 import { FREQUENCY_LABEL, fmtDate, fmtDateTime, fmtDollars, fmtHours } from '../domain/format';
 import { SUIT_BY_ID } from '../domain/suits';
 import type { CardEvent, Member } from '../repo/types';
@@ -209,7 +209,7 @@ function DealButton({ member, card, current, onDone }: { member: Member; card: C
       onClick={async () => {
         if (await run((r) => r.dealCard(card.id, member.id, me.id), `${card.name} dealt to ${member.name}`)) onDone();
       }}
-      title={fit === 'own' ? undefined : fit === 'help' ? 'Young for this card: can help, not own' : 'Too young for this card'}
+      title={fit === 'own' ? undefined : fit === 'help' ? 'Young for this card: can help, not own' : 'Too young for this card (or no birth year yet)'}
     >
       <Avatar member={member} size={20} />
       {member.name}
@@ -219,8 +219,8 @@ function DealButton({ member, card, current, onDone }: { member: Member; card: C
 }
 
 function AgeFitList({ card, members }: { card: Card; members: Member[] }) {
-  const kids = members.filter((m) => m.birthYear !== null);
-  if (kids.length === 0) return <p className="text-sm text-muted">No kids with a birth year on the roster.</p>;
+  const kids = members.filter((m) => m.birthYear !== null || isKidRole(m.role));
+  if (kids.length === 0) return <p className="text-sm text-muted">No kids on the roster.</p>;
   const label = { own: 'Can own', help: 'Can help', 'not-yet': 'Not yet' } as const;
   const style = { own: 'bg-emerald-50 text-emerald-800', help: 'bg-sky-50 text-sky-800', 'not-yet': 'bg-stone-100 text-muted' } as const;
   return (
@@ -231,7 +231,7 @@ function AgeFitList({ card, members }: { card: Card; members: Member[] }) {
           <li key={m.id} className="flex items-center gap-2 text-sm">
             <Avatar member={m} size={22} />
             <span className="font-medium">{m.name}</span>
-            <span className="text-muted">{ageOf(m)}</span>
+            <span className="text-muted">{ageOf(m) === null ? 'no birth year' : `about ${ageOf(m)}`}</span>
             <span className={`chip ml-auto ${style[fit]}`}>{label[fit]}</span>
           </li>
         );

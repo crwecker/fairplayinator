@@ -1,6 +1,6 @@
 /* eslint-disable react-refresh/only-export-components */
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import type { AppState, Member, Repo } from '../repo/types';
+import type { AppState, Member, Repo, VerifyResult } from '../repo/types';
 import { RepoError } from '../repo/types';
 
 const SESSION_KEY = 'fairplayinator.session';
@@ -40,7 +40,10 @@ interface SessionValue {
   loading: boolean;
   me: Member | null;
   memberById: Record<string, Member>;
-  signIn(passcode: string): Promise<boolean>;
+  signIn(passcode: string): Promise<VerifyResult | 'error'>;
+  /** Set when loading state failed for a reason other than a bad passcode. */
+  loadError: string | null;
+  retryLoad(): void;
   pickMember(id: string): void;
   switchPerson(): void;
   signOut(): void;
@@ -57,6 +60,8 @@ export function SessionProvider({ repo, children }: { repo: Repo; children: Reac
   const [session, setSession] = useState<StoredSession>(readSession);
   const [state, setState] = useState<AppState | null>(null);
   const [toasts, setToasts] = useState<Toast[]>([]);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [loadAttempt, setLoadAttempt] = useState(0);
   const toastId = useRef(0);
 
   const pushToast = useCallback((kind: Toast['kind'], text: string) => {
@@ -101,18 +106,34 @@ export function SessionProvider({ repo, children }: { repo: Repo; children: Reac
     repo.setPasscode(session.passcode);
     repo
       .getState()
-      .then((s) => !cancelled && setState(s))
-      .catch((e) => !cancelled && handleError(e));
+      .then((s) => {
+        if (cancelled) return;
+        setLoadError(null);
+        setState(s);
+      })
+      .catch((e) => {
+        if (cancelled) return;
+        if (e instanceof RepoError && (e.code === 'unauthorized' || e.code === 'locked')) handleError(e);
+        else setLoadError(e instanceof Error ? e.message : String(e));
+      });
     return () => {
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [repo, session.passcode]);
+  }, [repo, session.passcode, loadAttempt]);
 
   // Live updates: other clients ping after each change; also refetch on focus/visibility.
   useEffect(() => {
     if (!session.passcode) return;
-    const off = repo.onRemoteChange(() => void refresh());
+    // Pings can arrive in bursts (e.g. a seed); refetch at most once per 2s, trailing.
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const off = repo.onRemoteChange(() => {
+      if (timer) return;
+      timer = setTimeout(() => {
+        timer = null;
+        void refresh();
+      }, 2000);
+    });
     const onVisible = () => {
       if (document.visibilityState === 'visible') void refresh();
     };
@@ -120,6 +141,7 @@ export function SessionProvider({ repo, children }: { repo: Repo; children: Reac
     document.addEventListener('visibilitychange', onVisible);
     return () => {
       off();
+      if (timer) clearTimeout(timer);
       window.removeEventListener('focus', onVisible);
       document.removeEventListener('visibilitychange', onVisible);
     };
@@ -140,14 +162,18 @@ export function SessionProvider({ repo, children }: { repo: Repo; children: Reac
     memberById,
     async signIn(passcode) {
       try {
-        const ok = await repo.verifyPasscode(passcode);
-        if (ok) update({ passcode, memberId: session.memberId });
-        return ok;
+        const result = await repo.verifyPasscode(passcode);
+        if (result === 'ok') {
+          setLoadError(null);
+          update({ passcode, memberId: session.memberId });
+        }
+        return result;
       } catch (e) {
         handleError(e);
-        return false;
+        return 'error';
       }
     },
+    loadError,
     pickMember(id) {
       update({ passcode: session.passcode, memberId: id });
     },
@@ -159,6 +185,10 @@ export function SessionProvider({ repo, children }: { repo: Repo; children: Reac
       setState(null);
     },
     refresh,
+    retryLoad() {
+      setLoadError(null);
+      setLoadAttempt((n) => n + 1);
+    },
     async run(fn, okText) {
       try {
         await fn(repo);

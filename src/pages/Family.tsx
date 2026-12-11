@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { useApp } from '../app/session';
 import { cards } from '../data/cards';
 import type { SlotId } from '../data/types';
-import { ageOf } from '../domain/age';
+import { ageOf, isKidRole } from '../domain/age';
 import { handOf } from '../domain/accounting';
 import { SLOT_IDS } from '../domain/validation';
 import { Avatar, Section } from '../components/bits';
@@ -67,8 +67,9 @@ function MemberRow({ member, onEdit }: { member: Member; onEdit: () => void }) {
         <div className="font-semibold">{member.name}</div>
         <div className="text-sm capitalize text-muted">
           {member.role}
-          {age !== null && `, age ${age}`}
+          {age !== null && `, about ${age}`}
           {member.slot && <span className="normal-case"> · slot {member.slot}</span>}
+          {age === null && isKidRole(member.role) && <span className="normal-case text-amber-700"> · add a birth year</span>}
         </div>
         <div className="text-xs text-muted">
           {held} card{held === 1 ? '' : 's'}
