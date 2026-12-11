@@ -46,6 +46,8 @@ export interface Card {
   minHelperAge?: number;
   /** Notes on age fit, safety, or legal limits (e.g. driving). */
   ageNotes?: string;
+  /** Part of the starter "Happy Hand": a small first set of cards to deal when the family begins. */
+  happyHand?: boolean;
   /** Anything else worth knowing. */
   notes?: string;
 }

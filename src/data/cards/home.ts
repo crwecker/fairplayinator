@@ -1,4 +1,4 @@
-import type { Card } from '../types';
+import type { BaselineSplit, Card } from '../types';
 
 // Placeholder; the content pass replaces this file.
 export const homeCards: Card[] = [
@@ -20,3 +20,8 @@ export const homeCards: Card[] = [
     minHelperAge: 5,
   },
 ];
+
+// PLACEHOLDER baseline guesses by household slot; the family replaces these in the app.
+export const homeBaseline: Record<string, BaselineSplit> = {
+  dishes: { p2: 60, p1: 40 },
+};
