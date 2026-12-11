@@ -61,7 +61,11 @@ Brute-force limits and their trade-offs:
 In the dashboard open **Project Settings → API** (on newer dashboards: **Project Settings →
 Data API** for the URL and **API Keys** for the key):
 
-- **Project URL**, like `https://abcdefghijkl.supabase.co`
+- **Project URL**, exactly like `https://abcdefghijkl.supabase.co`: `https://`, your project ref,
+  `.supabase.co`, and **nothing after it**. The newer dashboard's Data API page shows
+  `https://abcdefghijkl.supabase.co/rest/v1/`; drop the `/rest/v1/` part before pasting.
+  (The app strips a trailing `/rest/v1` itself, and shows a "Setup problem" screen if the value
+  still isn't a bare Project URL.)
 - **anon / publishable key**, the public client key (`anon` legacy JWT or `sb_publishable_…`).
   **Never** use the `service_role` / secret key in the app.
 
@@ -120,7 +124,7 @@ Then reload the app. Saved passcodes are kept while locked, so nobody has to re-
 In the GitHub repo:
 
 1. **Settings → Secrets and variables → Actions → Variables tab → New repository variable**:
-   - `VITE_SUPABASE_URL` = the Project URL
+   - `VITE_SUPABASE_URL` = the bare Project URL, e.g. `https://abcdefghijkl.supabase.co` (no `/rest/v1`, no trailing slash)
    - `VITE_SUPABASE_ANON_KEY` = the anon / publishable key
 2. **Settings → Pages → Build and deployment → Source: GitHub Actions**.
 3. Push to `main` (or run **Actions → Deploy to GitHub Pages → Run workflow**). The workflow
