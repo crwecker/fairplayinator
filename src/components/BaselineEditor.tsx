@@ -10,8 +10,12 @@ export function BaselineSplitView({ baseline }: { baseline: BaselineCard | undef
   if (!baseline) return <p className="text-sm text-muted">Not recorded yet.</p>;
   if (baseline.shares.length === 0) return <p className="text-sm text-muted">Nobody does this today.</p>;
   const sorted = [...baseline.shares].sort((a, b) => b.percent - a.percent);
+  const total = sorted.reduce((a, s) => a + s.percent, 0);
   return (
     <div className="space-y-2">
+      {total !== 100 && (
+        <p className="text-xs font-semibold text-rose-700">Only {total}% recorded (someone was removed). Needs redoing.</p>
+      )}
       <SplitBar
         parts={sorted.map((s) => ({ percent: s.percent, color: memberById[s.memberId]?.color ?? '#aaa', label: memberById[s.memberId]?.name ?? '?' }))}
       />

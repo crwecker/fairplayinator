@@ -122,7 +122,11 @@ export class SupabaseRepo implements Repo {
   private async call(fn: string, args: Record<string, unknown>, ping = true): Promise<RpcResult> {
     if (!this.passcode) throw new RepoError('unauthorized', 'Not signed in.');
     const { data, error } = await this.client.rpc(fn, { p_passcode: this.passcode, ...args });
-    if (error) throw new RepoError('network', error.message);
+    if (error) {
+      // Malformed uuid/date arguments fail in Postgres before the function body runs (class 22).
+      if (error.code?.startsWith('22')) throw new RepoError('invalid', 'That change was not accepted (bad input).');
+      throw new RepoError('network', error.message);
+    }
     const r = data as RpcResult;
     if (!r?.ok) {
       const code = r?.error ?? 'invalid';
