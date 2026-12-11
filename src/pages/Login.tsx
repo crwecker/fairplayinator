@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { useSession } from '../app/session';
+import { useSession, type LoadError } from '../app/session';
 import { Avatar } from '../components/bits';
 import { Credit, DemoBanner } from '../components/Layout';
 import { MOCK_PASSCODE } from '../repo/mockRepo';
@@ -23,7 +23,7 @@ export function LoginPage() {
           ) : state ? (
             <WhoStep />
           ) : loadError ? (
-            <LoadFailed message={loadError} />
+            <LoadFailed error={loadError} />
           ) : (
             <p className="text-center text-muted">Loading…</p>
           )}
@@ -81,8 +81,21 @@ function PasscodeStep() {
   );
 }
 
-function LoadFailed({ message }: { message: string }) {
+function LoadFailed({ error }: { error: LoadError }) {
   const { retryLoad, signOut } = useSession();
+  if (error.kind === 'locked') {
+    return (
+      <div className="space-y-3 text-center">
+        <h2 className="h-section">Locked for now</h2>
+        <p className="text-sm text-muted">
+          There were too many wrong passcodes recently. Your saved passcode is kept; try again in about 15 minutes.
+        </p>
+        <button className="btn-primary w-full" onClick={retryLoad}>
+          Try again
+        </button>
+      </div>
+    );
+  }
   return (
     <div className="space-y-3 text-center">
       <h2 className="h-section">Couldn&apos;t load the family&apos;s data</h2>
@@ -90,7 +103,7 @@ function LoadFailed({ message }: { message: string }) {
         Check your connection. If nobody has opened the app for a week or so, the free Supabase project may be paused: someone with
         the Supabase login needs to open the dashboard and press Restore project.
       </p>
-      <p className="rounded-lg bg-stone-100 px-2 py-1 text-xs break-words text-muted">{message}</p>
+      <p className="rounded-lg bg-stone-100 px-2 py-1 text-xs break-words text-muted">{error.message}</p>
       <button className="btn-primary w-full" onClick={retryLoad}>
         Retry
       </button>
