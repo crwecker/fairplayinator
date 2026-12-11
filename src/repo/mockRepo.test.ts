@@ -26,10 +26,21 @@ beforeEach(() => {
 
 describe('MockRepo auth', () => {
   it('verifies the demo passcode and rejects calls without it', async () => {
-    expect(await repo.verifyPasscode('demo')).toBe(true);
-    expect(await repo.verifyPasscode('nope')).toBe(false);
+    expect(await repo.verifyPasscode('demo')).toBe('ok');
+    expect(await repo.verifyPasscode('nope')).toBe('unauthorized');
     repo.setPasscode('nope');
     await expect(repo.getState()).rejects.toMatchObject({ code: 'unauthorized' });
+  });
+});
+
+describe('MockRepo lockout', () => {
+  it('locks after 10 failures in 15 minutes, then recovers', async () => {
+    let t = Date.parse('2026-12-11T12:00:00Z');
+    const r = new MockRepo({ storage: memStore(), seed, now: () => new Date(t) });
+    for (let i = 0; i < 10; i++) expect(await r.verifyPasscode('wrong')).toBe('unauthorized');
+    expect(await r.verifyPasscode('demo')).toBe('locked');
+    t += 15 * 60 * 1000 + 1;
+    expect(await r.verifyPasscode('demo')).toBe('ok');
   });
 });
 
@@ -92,12 +103,14 @@ describe('MockRepo members', () => {
     ).rejects.toMatchObject({ code: 'invalid' });
     await repo.dealCard('dishes', id, 'a');
     await repo.saveBaseline('dishes', [{ memberId: id, percent: 50 }, { memberId: 'a', percent: 50 }], false, 'a');
+    await repo.saveBaseline('laundry', [{ memberId: id, percent: 100 }], false, 'a');
     await repo.addCheckIn({ heldOn: '2026-12-06', attendees: [id, 'a'], wins: 'w', struggles: '', redeals: '', notes: '' }, 'a');
     await repo.deleteMember(id, 'a');
     const s = await repo.getState();
     expect(s.members.find((m) => m.id === id)).toBeUndefined();
     expect(s.cardStates.dishes.ownerId).toBeNull();
     expect(s.baselines.dishes).toMatchObject({ isPlaceholder: true, shares: [{ memberId: 'a', percent: 50 }] });
+    expect(s.baselines.laundry).toBeUndefined();
     expect(s.checkIns[0].attendees).toEqual(['a']);
     expect(s.events[0]).toMatchObject({ kind: 'released', fromId: null });
   });

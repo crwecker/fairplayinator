@@ -7,7 +7,7 @@ import type { Role } from '../repo/types';
 import { ageOf } from '../domain/age';
 
 export function LoginPage() {
-  const { passcode, state } = useSession();
+  const { passcode, state, loadError } = useSession();
   return (
     <div className="flex min-h-dvh flex-col">
       <DemoBanner />
@@ -18,7 +18,15 @@ export function LoginPage() {
           <p className="mt-1 max-w-xs text-sm text-muted">Sharing the work of running our home, one card at a time.</p>
         </div>
         <div className="card-surface w-full max-w-sm p-5 sm:p-6">
-          {!passcode ? <PasscodeStep /> : !state ? <p className="text-center text-muted">Loading…</p> : <WhoStep />}
+          {!passcode ? (
+            <PasscodeStep />
+          ) : state ? (
+            <WhoStep />
+          ) : loadError ? (
+            <LoadFailed message={loadError} />
+          ) : (
+            <p className="text-center text-muted">Loading…</p>
+          )}
         </div>
       </div>
       <Credit />
@@ -30,15 +38,15 @@ function PasscodeStep() {
   const { signIn, repo } = useSession();
   const [value, setValue] = useState('');
   const [busy, setBusy] = useState(false);
-  const [wrong, setWrong] = useState(false);
+  const [problem, setProblem] = useState<'unauthorized' | 'locked' | null>(null);
 
   async function submit(e: FormEvent) {
     e.preventDefault();
     setBusy(true);
-    setWrong(false);
-    const ok = await signIn(value.trim());
+    setProblem(null);
+    const result = await signIn(value.trim());
     setBusy(false);
-    if (!ok) setWrong(true);
+    if (result === 'unauthorized' || result === 'locked') setProblem(result);
   }
 
   return (
@@ -56,7 +64,10 @@ function PasscodeStep() {
           value={value}
           onChange={(e) => setValue(e.target.value)}
         />
-        {wrong && <p className="mt-2 text-sm text-rose-700">That passcode didn&apos;t work. Too many tries locks this network out for 15 minutes.</p>}
+        {problem === 'unauthorized' && (
+          <p className="mt-2 text-sm text-rose-700">That passcode didn&apos;t work. Too many tries locks this network out for 15 minutes.</p>
+        )}
+        {problem === 'locked' && <p className="mt-2 text-sm font-semibold text-rose-700">Too many tries. Wait 15 minutes and try again.</p>}
       </div>
       <button className="btn-primary w-full py-2.5 text-base" disabled={busy || !value.trim()}>
         {busy ? 'Checking…' : 'Come on in'}
@@ -67,6 +78,26 @@ function PasscodeStep() {
         </p>
       )}
     </form>
+  );
+}
+
+function LoadFailed({ message }: { message: string }) {
+  const { retryLoad, signOut } = useSession();
+  return (
+    <div className="space-y-3 text-center">
+      <h2 className="h-section">Couldn&apos;t load the family&apos;s data</h2>
+      <p className="text-sm text-muted">
+        Check your connection. If nobody has opened the app for a week or so, the free Supabase project may be paused: someone with
+        the Supabase login needs to open the dashboard and press Restore project.
+      </p>
+      <p className="rounded-lg bg-stone-100 px-2 py-1 text-xs break-words text-muted">{message}</p>
+      <button className="btn-primary w-full" onClick={retryLoad}>
+        Retry
+      </button>
+      <button className="btn-ghost w-full text-xs" onClick={signOut}>
+        Sign out
+      </button>
+    </div>
   );
 }
 
@@ -94,7 +125,7 @@ function WhoStep() {
                     <span className="block truncate font-semibold">{m.name}</span>
                     <span className="block text-xs capitalize text-muted">
                       {m.role}
-                      {age !== null ? `, ${age}` : ''}
+                      {age !== null ? `, about ${age}` : ''}
                     </span>
                   </span>
                 </button>
