@@ -13,19 +13,18 @@ planning, execution), example minimum standards, tips, an age fit, and for house
 kid can own, a default weekly allowance. Personal responsibilities (own room, own laundry, own
 homework…) are "expected" cards: everyone does their own, unpaid and outside the workload math.
 Parents can change any card's allowance in the app.
-The family records who does each card today (the baseline), deals cards to owners, agrees a
-standard for each one, and holds weekly check-ins. A balance page compares workload before and
-after.
+The family deals cards to owners, agrees a standard for each one, and holds weekly check-ins.
+A balance page shows each person's weekly hours from the cards they own, each kid's potential
+allowance, and whether everyone has unicorn time.
 
 ![Home on desktop](docs/screenshots/home-desktop.png)
 
 ## Pages
 
-Home (your hand, Happy Hand cards to deal next, getting-started checklist, last check-in) ·
-Cards (filter and search) · Card detail (CPE, standards, notes, take / deal / release, in or out
-of play, history) · Baseline (who does what today, editable splits) · Balance (hours
-per person, kids' potential allowance, baseline vs. ownership, unicorn space) · Playbook (the system in our own words) ·
-Check-ins · Family (roster editor) · Login.
+Home (your hand, allowance, last check-in) · Cards (filter and search) · Card detail (CPE,
+standards, notes, take / deal / release, in or out of play, history) · Chores (paid one-off
+jobs) · Balance (hours per person from current ownership, kids' potential allowance, unicorn
+space) · Playbook (the system in our own words) · Check-ins · Family (roster editor) · Login.
 
 Screenshots of each page at 1440×900 and 390×844 are in [`docs/screenshots/`](docs/screenshots/).
 
@@ -40,7 +39,7 @@ npm run dev        # http://localhost:5173, passcode "demo"
 
 With `VITE_SUPABASE_URL` unset the app runs in **mock mode**: data lives in this browser's
 localStorage, the passcode is `demo`, and a banner says so. Mock mode is seeded from
-`family.example.json` (a made-up household) plus the placeholder baselines. To try your own
+`family.example.json` (a made-up household) and the starter chores. To try your own
 roster locally, copy it to `family.local.json` (gitignored); it overrides the example in mock
 mode only. To reset the demo, clear the site's localStorage.
 
@@ -86,9 +85,8 @@ Setting up the real backend and deploying: [`docs/SUPABASE_SETUP.md`](docs/SUPAB
   anything sensitive in card notes.
 - The anon key and project URL are public by design (they ship inside the static site).
 - The repository is public, so it contains **no real family names or ages**. The example roster
-  is invented, placeholder baselines are keyed by household slot (`p1`, `p2`, `a1`, `t1`, `t2`,
-  `m1`, `k1`) rather than by person, and the real family enters itself on the Family page, which
-  stores names only in Supabase.
+  is invented, and the real family enters itself on the Family page, which stores names only in
+  Supabase.
 
 ## Chores
 

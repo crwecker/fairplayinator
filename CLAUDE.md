@@ -12,11 +12,12 @@ SECURITY DEFINER RPCs.
 
 ## Layout
 
-- `src/data/types.ts`, `src/data/cards/<suit>.ts`: the static deck plus per-suit placeholder
-  baselines keyed by slot. Card ids are database keys: never rename one once shipped.
+- `src/data/types.ts`, `src/data/cards/<suit>.ts`: the static deck. Card ids are database keys:
+  never rename one once shipped. (The Baseline page was removed; the database's baseline
+  tables and RPCs remain but the client doesn't use them.)
 - `src/repo/types.ts`: `AppState` + `Repo` contract; `mockRepo.ts` (localStorage) and
   `supabaseRepo.ts` (RPC) implement it. Method names map 1:1 to `fp_*` functions.
-- `src/domain/`: pure logic (validation, accounting, allowance pay, age fit, placeholder mapping) with tests.
+- `src/domain/`: pure logic (validation, accounting, allowance pay, age fit) with tests.
 - `supabase/migrations/0001_init.sql`: tables, RLS, RPCs; `0002_card_pay.sql`: parent allowance
   overrides (`card_state.pay_cents`, `fp_set_card_pay`). Never edit an applied migration; add a
   new numbered file. Validation there must match `src/domain/validation.ts`; change both together.
@@ -32,7 +33,7 @@ SECURITY DEFINER RPCs.
   materials). All card descriptions and Playbook text are our own words. Keep the credit
   ("Based on Fair Play by Eve Rodsky (2019)", linking https://www.fairplaylife.com) visible.
 - **Privacy:** the repo is public. No real family names, ages or birth years anywhere in it.
-  Use slots and the made-up `family.example.json`; `family.local.json` is gitignored.
+  Use the made-up `family.example.json`; `family.local.json` is gitignored.
 - Never commit real Supabase values; they come from GitHub Actions variables at build time.
 - The passcode is the only access control. Don't add features that imply stronger security.
 

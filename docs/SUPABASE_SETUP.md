@@ -138,12 +138,8 @@ The site will be at `https://<github-user>.github.io/fairplayinator/`.
 1. Open the site and enter the passcode.
 2. Nobody exists yet, so the app asks you to add yourself. Do that.
 3. Open **Family** (under **More** on a phone) and add everyone: name, role, birth year for
-   the kids (drives the age hints), a color, and a **household slot**:
-   `p1`/`p2` parents, `a1` the other adult, `t1`/`t2` older teens, `m1` the younger teen,
-   `k1` the youngest. Slots map the built-in placeholder guesses to real people.
-4. Open **Baseline** and press **Load placeholder baselines**. Every card gets a guess
-   marked PLACEHOLDER. Replace the guesses with what really happens, card by card.
-5. Have everyone open the site on their phone, enter the passcode, and pick their name.
+   the kids (drives the age hints) and a color.
+4. Have everyone open the site on their phone, enter the passcode, and pick their name.
 
 ## Later: custom domain (fairplayinator.com)
 
