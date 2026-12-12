@@ -12,6 +12,7 @@ const TOC = [
   ['grind', 'Daily grind cards'],
   ['deal', 'Dealing and re-dealing'],
   ['wild', 'Wild cards'],
+  ['paid', 'Expected vs. paid cards'],
   ['unicorn', 'Unicorn space'],
   ['happy', 'Starting with a Happy Hand'],
   ['checkin', 'The weekly check-in'],
@@ -140,6 +141,24 @@ export function PlaybookPage() {
             </p>
           </Chapter>
 
+          <Chapter id="paid" title="Expected vs. paid cards">
+            <p>
+              Some cards are just part of being a person in this house: your own room, your own laundry, your own plate, your own
+              homework, your own body. Those are <strong>expected</strong>. Everyone holds their own copy, nobody deals them, and
+              nobody gets paid for them.
+            </p>
+            <p>
+              Everything beyond that is work done for the whole household, and those cards can carry an{' '}
+              <strong>allowance</strong>. A kid earns it by owning the whole card (noticing, planning and doing, with no
+              reminders) and meeting the standard the family agreed on. Helping out on someone else&apos;s card is welcome, but
+              it isn&apos;t the same as owning it.
+            </p>
+            <p>
+              Parents set the amounts and can change them on any card. Adults who hold paid cards aren&apos;t paid. And pay never
+              changes the math on time: an hour is an hour, whether it earns money or not.
+            </p>
+          </Chapter>
+
           <Chapter id="unicorn" title="Unicorn space">
             <p>
               Unicorn space is time for the thing that makes you <em>you</em>: a sport, an instrument, a project, a friendship you
@@ -187,7 +206,7 @@ export function PlaybookPage() {
           <Chapter id="app" title="How this app maps to it">
             <ul>
               <li>
-                <Link to="/cards">Cards</Link>: the whole deck with our own descriptions, hours, and hire-out estimates. Filter by
+                <Link to="/cards">Cards</Link>: the whole deck with our own descriptions, hours, and allowance amounts. Filter by
                 suit, owner, daily grind, Happy Hand, and what you can own at your age.
               </li>
               <li>
@@ -199,8 +218,8 @@ export function PlaybookPage() {
                 we replace them.
               </li>
               <li>
-                <Link to="/accounting">Balance</Link>: hours (and dollars) per person, today versus the new deal, plus a unicorn
-                check.
+                <Link to="/accounting">Balance</Link>: hours per person, today versus the new deal, each kid&apos;s potential
+                allowance, and a unicorn check.
               </li>
               <li>
                 <Link to="/check-ins">Check-ins</Link>: a log of each weekly meeting.

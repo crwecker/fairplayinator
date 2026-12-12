@@ -76,7 +76,7 @@ export function BaselinePage() {
 
       <div className="space-y-3">
         {SUITS.map((s) => {
-          const list = cardsInSuit(s.id);
+          const list = cardsInSuit(s.id).filter((c) => !c.expected);
           if (list.length === 0) return null;
           const confirmed = list.filter((c) => state.baselines[c.id] && !state.baselines[c.id].isPlaceholder).length;
           return (

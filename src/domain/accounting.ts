@@ -1,9 +1,11 @@
-// Pure workload accounting. Every hour counts the same, so hours are the main measure; dollars
-// (rough cost to hire out) are secondary. Unicorn cards are personal time, not workload,
-// and cards that are not in play (wild cards until activated) are excluded.
+// Pure workload accounting. Every hour counts the same, so hours are the measure of
+// workload for everyone. Unicorn cards (personal time) and expected cards (everyone's own
+// personal responsibilities) are not workload; cards not in play (wild cards until
+// activated) are excluded too. Allowance is tracked separately (potentialAllowance).
 
 import type { Card } from '../data/types';
-import type { AppState, CardState } from '../repo/types';
+import type { AppState, CardState, Member } from '../repo/types';
+import { effectivePay } from './pay';
 
 export const UNOWNED = '__unowned__';
 
@@ -15,53 +17,49 @@ export function isInPlay(card: Card, state?: Pick<CardState, 'inPlay'> | null): 
 
 /** Cards that count toward workload totals. */
 export function countsAsWork(card: Card, state?: Pick<CardState, 'inPlay'> | null): boolean {
-  return card.suit !== 'unicorn' && isInPlay(card, state);
+  return card.suit !== 'unicorn' && !card.expected && isInPlay(card, state);
 }
 
-export interface Totals {
-  hours: number;
-  dollars: number;
+/** Cards that can be dealt to one owner (expected cards belong to everyone). */
+export function isDealable(card: Card): boolean {
+  return !card.expected;
 }
 
 export interface Ledger {
-  /** Keyed by member id, plus UNOWNED for work nobody holds (or no baseline recorded). */
-  byMember: Record<string, Totals>;
-  total: Totals;
+  /** Weekly hours keyed by member id, plus UNOWNED for work nobody holds (or no baseline recorded). */
+  byMember: Record<string, number>;
+  total: number;
 }
 
 function emptyLedger(memberIds: string[]): Ledger {
-  const byMember: Record<string, Totals> = { [UNOWNED]: { hours: 0, dollars: 0 } };
-  for (const id of memberIds) byMember[id] = { hours: 0, dollars: 0 };
-  return { byMember, total: { hours: 0, dollars: 0 } };
+  const byMember: Record<string, number> = { [UNOWNED]: 0 };
+  for (const id of memberIds) byMember[id] = 0;
+  return { byMember, total: 0 };
 }
 
-function add(ledger: Ledger, key: string, hours: number, dollars: number) {
-  const slot = (ledger.byMember[key] ??= { hours: 0, dollars: 0 });
-  slot.hours += hours;
-  slot.dollars += dollars;
+function add(ledger: Ledger, key: string, hours: number) {
+  ledger.byMember[key] = (ledger.byMember[key] ?? 0) + hours;
 }
 
 /**
- * Who does the work TODAY: sum of hoursPerWeek * percent / 100 over in-play, non-unicorn
- * cards. Cards with no baseline, or a baseline of "nobody", land in UNOWNED. Shares that
- * don't reach 100 (e.g. after a member was removed) put the remainder in UNOWNED too.
+ * Who does the work TODAY: sum of hoursPerWeek * percent / 100 over workload cards.
+ * Cards with no baseline, or a baseline of "nobody", land in UNOWNED. Shares that don't
+ * reach 100 (e.g. after a member was removed) put the remainder in UNOWNED too.
  */
 export function baselineLedger(cards: Card[], state: AppState): Ledger {
   const ledger = emptyLedger(state.members.map((m) => m.id));
   for (const card of cards) {
     if (!countsAsWork(card, state.cardStates[card.id])) continue;
     const hours = card.hoursPerWeek;
-    const dollars = card.hireOutPerWeek ?? 0;
-    ledger.total.hours += hours;
-    ledger.total.dollars += dollars;
+    ledger.total += hours;
     const shares = state.baselines[card.id]?.shares ?? [];
     let assigned = 0;
     for (const s of shares) {
-      add(ledger, s.memberId, (hours * s.percent) / 100, (dollars * s.percent) / 100);
+      add(ledger, s.memberId, (hours * s.percent) / 100);
       assigned += s.percent;
     }
     const rest = Math.max(0, 100 - assigned);
-    if (rest > 0) add(ledger, UNOWNED, (hours * rest) / 100, (dollars * rest) / 100);
+    if (rest > 0) add(ledger, UNOWNED, (hours * rest) / 100);
   }
   return ledger;
 }
@@ -72,11 +70,8 @@ export function ownershipLedger(cards: Card[], state: AppState): Ledger {
   for (const card of cards) {
     const cs = state.cardStates[card.id];
     if (!countsAsWork(card, cs)) continue;
-    const hours = card.hoursPerWeek;
-    const dollars = card.hireOutPerWeek ?? 0;
-    ledger.total.hours += hours;
-    ledger.total.dollars += dollars;
-    add(ledger, cs?.ownerId ?? UNOWNED, hours, dollars);
+    ledger.total += card.hoursPerWeek;
+    add(ledger, cs?.ownerId ?? UNOWNED, card.hoursPerWeek);
   }
   return ledger;
 }
@@ -91,15 +86,52 @@ export function handOf(cards: Card[], state: AppState, memberId: string): Card[]
   return cards.filter((c) => state.cardStates[c.id]?.ownerId === memberId);
 }
 
-/** Hours/$ of a set of cards, counting only workload cards. */
-export function sumWork(cards: Card[], state: AppState): Totals {
-  const t = { hours: 0, dollars: 0 };
-  for (const c of cards) {
-    if (!countsAsWork(c, state.cardStates[c.id])) continue;
-    t.hours += c.hoursPerWeek;
-    t.dollars += c.hireOutPerWeek ?? 0;
+/** Weekly workload hours of a set of cards, counting only workload cards. */
+export function sumHours(cards: Card[], state: AppState): number {
+  let h = 0;
+  for (const c of cards) if (countsAsWork(c, state.cardStates[c.id])) h += c.hoursPerWeek;
+  return h;
+}
+
+export function isKid(member: Pick<Member, 'role'>): boolean {
+  return member.role === 'teen' || member.role === 'child';
+}
+
+export interface AllowanceLine {
+  card: Card;
+  weekly: number;
+}
+
+export interface Allowance {
+  /** Kids only: paid, in-play cards they own, with weekly pay. */
+  byKid: Record<string, { total: number; lines: AllowanceLine[] }>;
+  /** Paid cards currently held by adults (adults are not paid). */
+  heldByAdults: AllowanceLine[];
+  total: number;
+}
+
+/** Potential weekly allowance: pay for paid, in-play cards each teen/child owns. */
+export function potentialAllowance(cards: Card[], state: AppState): Allowance {
+  const byId = Object.fromEntries(state.members.map((m) => [m.id, m]));
+  const out: Allowance = { byKid: {}, heldByAdults: [], total: 0 };
+  for (const m of state.members) if (isKid(m)) out.byKid[m.id] = { total: 0, lines: [] };
+  for (const card of cards) {
+    const cs = state.cardStates[card.id];
+    if (!cs?.ownerId || !isInPlay(card, cs)) continue;
+    const { weekly } = effectivePay(card, cs);
+    if (weekly <= 0) continue;
+    const owner = byId[cs.ownerId];
+    if (!owner) continue;
+    if (isKid(owner)) {
+      const k = out.byKid[owner.id];
+      k.lines.push({ card, weekly });
+      k.total += weekly;
+      out.total += weekly;
+    } else {
+      out.heldByAdults.push({ card, weekly });
+    }
   }
-  return t;
+  return out;
 }
 
 /** Unicorn space: which unicorn cards each member holds. */

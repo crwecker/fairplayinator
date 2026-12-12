@@ -42,6 +42,15 @@ export function validateShares(shares: BaselineShare[], memberIds: Set<string>):
   return null;
 }
 
+export const MAX_PAY_CENTS = 100000;
+
+/** Allowance override: null (use default), or whole cents 0..100000. */
+export function validateCardPay(cents: number | null): string | null {
+  if (cents === null) return null;
+  if (!Number.isInteger(cents) || cents < 0 || cents > MAX_PAY_CENTS) return 'Pay must be between $0 and $1,000 a week.';
+  return null;
+}
+
 export function validateText(text: string): string | null {
   return text.length <= MAX_TEXT ? null : `Keep it under ${MAX_TEXT} characters.`;
 }

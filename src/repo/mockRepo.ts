@@ -14,9 +14,11 @@ import type {
   VerifyResult,
 } from './types';
 import { RepoError } from './types';
+import { cardsById } from '../data/cards';
 import {
   normalizeShares,
   validateCardId,
+  validateCardPay,
   validateCheckIn,
   validateMember,
   validateShares,
@@ -82,6 +84,7 @@ export class MockRepo implements Repo {
   async dealCard(cardId: string, toId: string, byId: string): Promise<void> {
     this.mutate(byId, (s, at) => {
       check(validateCardId(cardId));
+      if (cardsById[cardId]?.expected) throw invalid('Expected cards belong to everyone and are not dealt.');
       if (!s.members.some((m) => m.id === toId)) throw invalid('Unknown member.');
       const cs = cardState(s, cardId, at);
       if (cs.ownerId === toId) return false;
@@ -133,6 +136,17 @@ export class MockRepo implements Repo {
       cs.notes = text;
       touch(cs, at, byId);
       this.event(s, cardId, 'notes-updated', null, null, byId, at);
+    });
+  }
+
+  async setCardPay(cardId: string, cents: number | null, byId: string): Promise<void> {
+    this.mutate(byId, (s, at) => {
+      check(validateCardId(cardId) ?? validateCardPay(cents));
+      if (s.members.find((m) => m.id === byId)?.role !== 'parent') throw invalid('Only a parent can change allowances.');
+      const cs = cardState(s, cardId, at);
+      cs.payCents = cents;
+      touch(cs, at, byId);
+      this.event(s, cardId, 'pay-updated', null, null, byId, at);
     });
   }
 
@@ -255,7 +269,10 @@ export class MockRepo implements Repo {
     const raw = this.opts.storage.getItem(MOCK_STORAGE_KEY);
     if (raw) {
       try {
-        return JSON.parse(raw) as AppState;
+        const s = JSON.parse(raw) as AppState;
+        // Demo data saved by an older version has no payCents.
+        for (const cs of Object.values(s.cardStates)) cs.payCents ??= null;
+        return s;
       } catch {
         // fall through to reseed
       }
@@ -304,6 +321,7 @@ function cardState(s: AppState, cardId: string, at: string): CardState {
     inPlay: null,
     agreedMsc: '',
     notes: '',
+    payCents: null,
     updatedAt: at,
     updatedBy: null,
   });

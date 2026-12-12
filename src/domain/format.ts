@@ -3,8 +3,10 @@ export function fmtHours(h: number): string {
   return `${Number.isInteger(r) ? r : r.toFixed(1)} h`;
 }
 
-export function fmtDollars(d: number): string {
-  return `$${Math.round(d).toLocaleString('en-US')}`;
+/** Dollars: whole amounts without cents, otherwise two decimals ($10, $7.50). */
+export function fmtMoney(d: number): string {
+  const cents = Math.round(d * 100);
+  return cents % 100 === 0 ? `$${(cents / 100).toLocaleString('en-US')}` : `$${(cents / 100).toFixed(2)}`;
 }
 
 export function fmtPct(p: number): string {

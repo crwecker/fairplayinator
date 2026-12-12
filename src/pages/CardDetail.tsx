@@ -5,7 +5,9 @@ import { cardsById } from '../data/cards';
 import type { Card } from '../data/types';
 import { isInPlay } from '../domain/accounting';
 import { ageFit, ageOf, isKidRole } from '../domain/age';
-import { FREQUENCY_LABEL, fmtDate, fmtDateTime, fmtDollars, fmtHours } from '../domain/format';
+import { FREQUENCY_LABEL, fmtDate, fmtDateTime, fmtHours, fmtMoney } from '../domain/format';
+import { effectivePay, payLabel } from '../domain/pay';
+import { MAX_PAY_CENTS } from '../domain/validation';
 import { SUIT_BY_ID } from '../domain/suits';
 import type { CardEvent, Member } from '../repo/types';
 import { Avatar, Empty, MemberChip, Section, SuitBadge } from '../components/bits';
@@ -36,6 +38,7 @@ function CardDetail({ card }: { card: Card }) {
   const [dealOpen, setDealOpen] = useState(false);
   const events = state.events.filter((e) => e.cardId === card.id);
   const isWild = card.suit === 'wild';
+  const pay = effectivePay(card, cs);
 
   return (
     <div className="space-y-5">
@@ -56,10 +59,23 @@ function CardDetail({ card }: { card: Card }) {
 
         <dl className="mt-4 grid grid-cols-3 gap-2 sm:max-w-md">
           <Stat label="Per week" value={fmtHours(card.hoursPerWeek)} />
-          <Stat label="To hire out" value={card.hireOutPerWeek !== undefined ? `${fmtDollars(card.hireOutPerWeek)}/wk` : 'n/a'} />
+          <Stat label="Allowance" value={card.expected ? 'Expected' : pay.weekly > 0 ? `${fmtMoney(pay.weekly)}/wk` : 'Unpaid'} />
           <Stat label="How often" value={FREQUENCY_LABEL[card.frequency] ?? card.frequency} />
         </dl>
 
+        {pay.weekly > 0 && (
+          <p className="mt-3 text-sm">
+            <span className="font-semibold text-emerald-800">Allowance: {pay.label}</span>{' '}
+            <span className="text-muted">for a kid who owns the whole card and meets the agreed standard.</span>
+          </p>
+        )}
+
+        {card.expected ? (
+          <p className="mt-5 rounded-xl bg-sky-50 px-4 py-3 text-sm text-sky-950">
+            <strong>Expected of everyone.</strong> This is a personal responsibility: each person owns their own version of it,
+            so it isn&apos;t dealt to one owner, isn&apos;t paid, and doesn&apos;t count in workload totals.
+          </p>
+        ) : (
         <div className="mt-5 flex flex-wrap items-center gap-3 border-t border-line pt-4">
           <div className="flex items-center gap-2 text-sm">
             <span className="text-muted">Owner</span>
@@ -88,7 +104,8 @@ function CardDetail({ card }: { card: Card }) {
             </button>
           </div>
         </div>
-        {dealOpen && (
+        )}
+        {dealOpen && !card.expected && (
           <div className="mt-3 rounded-xl bg-cream p-3">
             <p className="mb-2 text-sm font-semibold">Deal the whole card (all of CPE) to:</p>
             <div className="flex flex-wrap gap-2">
@@ -154,9 +171,17 @@ function CardDetail({ card }: { card: Card }) {
         </div>
 
         <div className="space-y-5">
-          <Section title="Today's baseline">
-            <BaselineBlock card={card} baseline={state.baselines[card.id]} />
-          </Section>
+          {!card.expected && (
+            <Section title="Today's baseline">
+              <BaselineBlock card={card} baseline={state.baselines[card.id]} />
+            </Section>
+          )}
+
+          {!card.expected && card.suit !== 'unicorn' && (
+            <Section title="Allowance">
+              <AllowanceBlock card={card} />
+            </Section>
+          )}
 
           <Section title="Age fit">
             <p className="mb-2 text-sm text-muted">
@@ -172,6 +197,80 @@ function CardDetail({ card }: { card: Card }) {
           </Section>
         </div>
       </div>
+    </div>
+  );
+}
+
+function AllowanceBlock({ card }: { card: Card }) {
+  const { state, me, run } = useApp();
+  const cs = state.cardStates[card.id];
+  const pay = effectivePay(card, cs);
+  const [editing, setEditing] = useState(false);
+  const [dollars, setDollars] = useState('');
+  const isParent = me.role === 'parent';
+  const defaultText = payLabel(card) || 'unpaid';
+
+  async function save(cents: number | null, text: string) {
+    if (await run((r) => r.setCardPay(card.id, cents, me.id), text)) setEditing(false);
+  }
+
+  const cents = Math.round(Number(dollars) * 100);
+  const valid = dollars.trim() !== '' && Number.isFinite(cents) && cents >= 0 && cents <= MAX_PAY_CENTS;
+
+  return (
+    <div className="space-y-2 text-sm">
+      <p>
+        {pay.weekly > 0 ? (
+          <span className="font-semibold text-emerald-800">{pay.label}</span>
+        ) : (
+          <span className="font-semibold text-muted">Unpaid</span>
+        )}
+        {pay.source === 'override' && <span className="text-muted"> (set by a parent; default {defaultText})</span>}
+      </p>
+      <p className="text-xs text-muted">
+        Earned by a teen or child who owns the whole card. Adults holding it aren&apos;t paid. Hours count the same either way.
+      </p>
+      {isParent &&
+        (editing ? (
+          <div className="space-y-2 rounded-xl bg-cream p-3">
+            <label className="label" htmlFor={`pay-${card.id}`}>
+              Weekly allowance ($)
+            </label>
+            <input
+              id={`pay-${card.id}`}
+              className="input"
+              type="number"
+              inputMode="decimal"
+              min={0}
+              max={MAX_PAY_CENTS / 100}
+              step="0.5"
+              value={dollars}
+              onChange={(e) => setDollars(e.target.value)}
+            />
+            <div className="flex flex-wrap gap-2">
+              <button className="btn-primary" disabled={!valid} onClick={() => save(cents, 'Allowance saved')}>
+                Save
+              </button>
+              <button className="btn-secondary" onClick={() => save(0, 'Marked unpaid')}>
+                Unpaid
+              </button>
+              <button className="btn-secondary" onClick={() => save(null, 'Back to the default')} disabled={cs?.payCents == null}>
+                Reset to default
+              </button>
+              <button className="btn-ghost" onClick={() => setEditing(false)}>
+                Cancel
+              </button>
+            </div>
+          </div>
+        ) : (
+          <button className="btn-ghost px-2 py-1 text-xs" onClick={() => {
+              // Start from the current amount each time, rounded to cents (3 × 0.2 is 0.6000000000000001).
+              setDollars(pay.weekly > 0 ? String(Math.round(pay.weekly * 100) / 100) : '');
+              setEditing(true);
+            }}>
+            Edit allowance
+          </button>
+        ))}
     </div>
   );
 }
@@ -301,6 +400,7 @@ const KIND_TEXT: Record<CardEvent['kind'], string> = {
   'msc-updated': 'updated the agreed standard',
   'notes-updated': 'updated the notes',
   'baseline-updated': 'updated the baseline',
+  'pay-updated': 'changed the allowance',
 };
 
 function History({ events, memberById }: { events: CardEvent[]; memberById: Record<string, Member> }) {

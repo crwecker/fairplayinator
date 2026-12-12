@@ -8,8 +8,11 @@ A small family web app for sharing the work of running a seven-person home with 
 > our own words; nothing is copied from the book. Read the book for the real thing.
 
 The app holds a deck of household "cards" (dishes, school rides, birthdays, wild cards,
-unicorn space…). Each card has hours per week, a rough cost to hire it out, the three parts of
-ownership (conception, planning, execution), example minimum standards, tips, and an age fit.
+unicorn space…). Each card has hours per week, the three parts of ownership (conception,
+planning, execution), example minimum standards, tips, an age fit, and for household cards a
+kid can own, a default weekly allowance. Personal responsibilities (own room, own laundry, own
+homework…) are "expected" cards: everyone does their own, unpaid and outside the workload math.
+Parents can change any card's allowance in the app.
 The family records who does each card today (the baseline), deals cards to owners, agrees a
 standard for each one, and holds weekly check-ins. A balance page compares workload before and
 after.
@@ -20,8 +23,8 @@ after.
 
 Home (your hand, Happy Hand cards to deal next, getting-started checklist, last check-in) ·
 Cards (filter and search) · Card detail (CPE, standards, notes, take / deal / release, in or out
-of play, history) · Baseline (who does what today, editable splits) · Balance (hours and dollars
-per person, baseline vs. ownership, unicorn space) · Playbook (the system in our own words) ·
+of play, history) · Baseline (who does what today, editable splits) · Balance (hours
+per person, kids' potential allowance, baseline vs. ownership, unicorn space) · Playbook (the system in our own words) ·
 Check-ins · Family (roster editor) · Login.
 
 Screenshots of each page at 1440×900 and 390×844 are in [`docs/screenshots/`](docs/screenshots/).
@@ -68,8 +71,10 @@ npm run build && npm run screenshots   # Playwright, writes docs/screenshots/*.p
 - **One `Repo` interface** (`src/repo/types.ts`) with two implementations: `SupabaseRepo` (RPC)
   and `MockRepo` (localStorage). Validation rules live in `src/domain/validation.ts` and are
   mirrored in the SQL.
-- **Accounting** (`src/domain/accounting.ts`) is pure and unit-tested. Unicorn cards and cards
-  not in play (wild cards until activated) are excluded from workload.
+- **Accounting** (`src/domain/accounting.ts`) is pure and unit-tested. Workload is measured in
+  hours only. Unicorn cards, expected cards and cards not in play (wild cards until activated)
+  are excluded. Allowance is separate: a teen or child who owns a paid card earns its weekly
+  pay (deck default, or a parent's override stored by `0002_card_pay.sql`); adults aren't paid.
 
 Setting up the real backend and deploying: [`docs/SUPABASE_SETUP.md`](docs/SUPABASE_SETUP.md).
 

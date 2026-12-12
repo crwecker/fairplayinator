@@ -1,37 +1,50 @@
 import { Link } from 'react-router';
 import { useApp } from '../app/session';
 import { cards } from '../data/cards';
-import { baselineLedger, isInPlay, ownershipLedger, sharePercent, unicornHoldings, UNOWNED, type Ledger } from '../domain/accounting';
-import { fmtDollars, fmtHours, fmtPct } from '../domain/format';
+import {
+  baselineLedger,
+  countsAsWork,
+  isInPlay,
+  ownershipLedger,
+  potentialAllowance,
+  sharePercent,
+  unicornHoldings,
+  UNOWNED,
+  type Ledger,
+} from '../domain/accounting';
+import { fmtHours, fmtMoney, fmtPct } from '../domain/format';
 import { Avatar, Section } from '../components/bits';
 import type { Member } from '../repo/types';
 
 export function AccountingPage() {
-  const { state } = useApp();
+  const { state, memberById } = useApp();
   const before = baselineLedger(cards, state);
   const after = ownershipLedger(cards, state);
   const unicorns = unicornHoldings(cards, state);
-  const excluded = cards.filter((c) => c.suit !== 'unicorn' && !isInPlay(c, state.cardStates[c.id])).length;
+  const allowance = potentialAllowance(cards, state);
+  const excluded = cards.filter((c) => c.suit !== 'unicorn' && !c.expected && !isInPlay(c, state.cardStates[c.id])).length;
   const placeholders = Object.values(state.baselines).filter((b) => b.isPlaceholder).length;
+  const workCards = cards.filter((c) => countsAsWork(c, state.cardStates[c.id])).length;
 
-  const maxHours = Math.max(1, ...Object.values(before.byMember).map((t) => t.hours), ...Object.values(after.byMember).map((t) => t.hours));
-  const maxDollars = Math.max(1, ...Object.values(before.byMember).map((t) => t.dollars), ...Object.values(after.byMember).map((t) => t.dollars));
+  const max = Math.max(1, ...Object.values(before.byMember), ...Object.values(after.byMember));
   const rows: { key: string; member: Member | null }[] = [...state.members.map((m) => ({ key: m.id, member: m })), { key: UNOWNED, member: null }];
+  const kids = state.members.filter((m) => allowance.byKid[m.id]);
+  const maxAllowance = Math.max(1, ...kids.map((k) => allowance.byKid[k.id].total));
 
   return (
     <div className="space-y-5">
       <div>
         <h1 className="h-page">Balance</h1>
         <p className="mt-1 max-w-2xl text-muted">
-          Weekly workload per person: who does it today (baseline) next to who owns it now. Every hour counts the same, so hours are the
-          real measure; dollars (what it would cost to hire out) are a secondary lens.
+          Weekly workload per person: who does it today (baseline) next to who owns it now. Every hour counts the same, whoever
+          does it and whether or not a card is paid.
         </p>
       </div>
 
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <Kpi label="Workload in play" value={`${fmtHours(after.total.hours)}/wk`} />
-        <Kpi label="Hire-out value" value={`${fmtDollars(after.total.dollars)}/wk`} />
-        <Kpi label="Owned" value={fmtPct(sharePercent(after.total.hours - after.byMember[UNOWNED].hours, after.total.hours))} hint="of hours" />
+        <Kpi label="Workload in play" value={`${fmtHours(after.total)}/wk`} hint={`${workCards} cards`} />
+        <Kpi label="Owned" value={fmtPct(sharePercent(after.total - after.byMember[UNOWNED], after.total))} hint="of hours" />
+        <Kpi label="Kids' allowance" value={`${fmtMoney(allowance.total)}/wk`} hint="potential" />
         <Kpi label="Not in play" value={`${excluded} cards`} hint="excluded" />
       </div>
 
@@ -54,11 +67,69 @@ export function AccountingPage() {
           </div>
         }
       >
-        <LedgerTable rows={rows} before={before} after={after} max={maxHours} measure="hours" />
+        <p className="mb-3 text-xs text-muted">Expected personal cards and unicorn time are not workload and aren&apos;t counted here.</p>
+        <LedgerTable rows={rows} before={before} after={after} max={max} />
       </Section>
 
-      <Section title="Hire-out value per week">
-        <LedgerTable rows={rows} before={before} after={after} max={maxDollars} measure="dollars" />
+      <Section title="Potential allowance">
+        <p className="mb-3 text-sm text-muted">
+          What each teen or child would earn per week for the paid cards they own, if they hold the whole card and meet the
+          agreed standard. Parents set the amounts on each card.
+        </p>
+        {kids.length === 0 ? (
+          <p className="text-sm text-muted">No teens or children on the roster.</p>
+        ) : (
+          <ul className="space-y-3">
+            {kids.map((m) => {
+              const k = allowance.byKid[m.id];
+              return (
+                <li key={m.id}>
+                  <div className="flex items-center gap-2">
+                    <Avatar member={m} size={22} />
+                    <span className="text-sm font-semibold">{m.name}</span>
+                    <span className="ml-auto text-sm font-semibold tabular-nums text-emerald-800">{fmtMoney(k.total)}/wk</span>
+                  </div>
+                  <div className="mt-1 h-2.5 overflow-hidden rounded-full bg-stone-100">
+                    <div className="h-full rounded-full" style={{ width: `${(k.total / maxAllowance) * 100}%`, background: m.color }} />
+                  </div>
+                  {k.lines.length > 0 ? (
+                    <p className="mt-1 text-xs text-muted">
+                      {k.lines.map((l, i) => (
+                        <span key={l.card.id}>
+                          {i > 0 && ' · '}
+                          <Link to={`/cards/${l.card.id}`} className="hover:text-ink hover:underline">
+                            {l.card.name}
+                          </Link>{' '}
+                          {fmtMoney(l.weekly)}
+                        </span>
+                      ))}
+                    </p>
+                  ) : (
+                    <p className="mt-1 text-xs text-muted">No paid cards yet.</p>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        )}
+        {allowance.heldByAdults.length > 0 && (
+          <p className="mt-4 border-t border-line pt-3 text-xs text-muted">
+            Paid cards held by adults (no allowance):{' '}
+            {allowance.heldByAdults.map((l, i) => {
+              const owner = memberById[state.cardStates[l.card.id]?.ownerId ?? ''];
+              return (
+                <span key={l.card.id}>
+                  {i > 0 && ', '}
+                  <Link to={`/cards/${l.card.id}`} className="hover:text-ink hover:underline">
+                    {l.card.name}
+                  </Link>
+                  {owner ? ` (${owner.name})` : ''}
+                </span>
+              );
+            })}
+            .
+          </p>
+        )}
       </Section>
 
       <Section title="Unicorn space">
@@ -116,20 +187,7 @@ function Legend({ swatch, label }: { swatch: string; label: string }) {
   );
 }
 
-function LedgerTable({
-  rows,
-  before,
-  after,
-  max,
-  measure,
-}: {
-  rows: { key: string; member: Member | null }[];
-  before: Ledger;
-  after: Ledger;
-  max: number;
-  measure: 'hours' | 'dollars';
-}) {
-  const fmt = measure === 'hours' ? fmtHours : fmtDollars;
+function LedgerTable({ rows, before, after, max }: { rows: { key: string; member: Member | null }[]; before: Ledger; after: Ledger; max: number }) {
   return (
     <div className="space-y-3">
       <div className="hidden grid-cols-[9rem_1fr_6rem_6rem] gap-3 text-[11px] font-semibold uppercase tracking-wide text-muted sm:grid">
@@ -139,8 +197,8 @@ function LedgerTable({
         <span className="text-right">Owned</span>
       </div>
       {rows.map(({ key, member }) => {
-        const b = before.byMember[key]?.[measure] ?? 0;
-        const a = after.byMember[key]?.[measure] ?? 0;
+        const b = before.byMember[key] ?? 0;
+        const a = after.byMember[key] ?? 0;
         const color = member?.color ?? '#a8a29e';
         return (
           <div key={key} className="grid grid-cols-[1fr_auto] items-center gap-x-3 gap-y-1 sm:grid-cols-[9rem_1fr_6rem_6rem]">
@@ -153,16 +211,16 @@ function LedgerTable({
               <BarRow value={a} max={max} color={color} />
             </div>
             <div className="text-right text-xs tabular-nums text-muted sm:col-start-3 sm:row-start-1 sm:text-sm">
-              <span className="sm:hidden">{fmt(b)} &rarr; </span>
+              <span className="sm:hidden">{fmtHours(b)} &rarr; </span>
               <span className="hidden sm:inline">
-                {fmt(b)}
-                <span className="block text-[11px]">{fmtPct(sharePercent(b, before.total[measure]))}</span>
+                {fmtHours(b)}
+                <span className="block text-[11px]">{fmtPct(sharePercent(b, before.total))}</span>
               </span>
-              <span className="font-semibold text-ink sm:hidden">{fmt(a)}</span>
+              <span className="font-semibold text-ink sm:hidden">{fmtHours(a)}</span>
             </div>
             <div className="hidden text-right text-sm tabular-nums sm:col-start-4 sm:row-start-1 sm:block">
-              <span className="font-semibold">{fmt(a)}</span>
-              <span className="block text-[11px] text-muted">{fmtPct(sharePercent(a, after.total[measure]))}</span>
+              <span className="font-semibold">{fmtHours(a)}</span>
+              <span className="block text-[11px] text-muted">{fmtPct(sharePercent(a, after.total))}</span>
             </div>
           </div>
         );
@@ -170,8 +228,8 @@ function LedgerTable({
       <div className="flex justify-between border-t border-line pt-2 text-sm font-semibold sm:grid sm:grid-cols-[9rem_1fr_6rem_6rem] sm:gap-3">
         <span>Total</span>
         <span className="hidden sm:block" />
-        <span className="text-right tabular-nums">{fmt(before.total[measure])}</span>
-        <span className="hidden text-right tabular-nums sm:block">{fmt(after.total[measure])}</span>
+        <span className="text-right tabular-nums">{fmtHours(before.total)}</span>
+        <span className="hidden text-right tabular-nums sm:block">{fmtHours(after.total)}</span>
       </div>
     </div>
   );

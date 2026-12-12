@@ -16,9 +16,14 @@ SECURITY DEFINER RPCs.
   baselines keyed by slot. Card ids are database keys: never rename one once shipped.
 - `src/repo/types.ts`: `AppState` + `Repo` contract; `mockRepo.ts` (localStorage) and
   `supabaseRepo.ts` (RPC) implement it. Method names map 1:1 to `fp_*` functions.
-- `src/domain/`: pure logic (validation, accounting, age fit, placeholder mapping) with tests.
-- `supabase/migrations/0001_init.sql`: tables, RLS, RPCs. Validation there must match
-  `src/domain/validation.ts`; change both together.
+- `src/domain/`: pure logic (validation, accounting, allowance pay, age fit, placeholder mapping) with tests.
+- `supabase/migrations/0001_init.sql`: tables, RLS, RPCs; `0002_card_pay.sql`: parent allowance
+  overrides (`card_state.pay_cents`, `fp_set_card_pay`). Never edit an applied migration; add a
+  new numbered file. Validation there must match `src/domain/validation.ts`; change both together.
+- Cards: `expected: true` = personal responsibility (never dealt, paid or counted as workload);
+  `pay` = default allowance for a kid owning the whole card (only kid-ownable household cards;
+  `src/data/deck.test.ts` enforces the rules). Hours are the workload measure; there is no
+  hire-out dollar figure.
 - `src/pages/`, `src/components/`: UI. Mobile-first; check 390px and 1440px.
 
 ## Rules

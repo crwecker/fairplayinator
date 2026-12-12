@@ -34,7 +34,51 @@ describe('deck', () => {
   });
 
   it('every non-unicorn card has a placeholder baseline', () => {
-    const missing = cards.filter((c) => c.suit !== 'unicorn' && !baselinePlaceholders[c.id]).map((c) => c.id);
+    const missing = cards.filter((c) => c.suit !== 'unicorn' && !c.expected && !baselinePlaceholders[c.id]).map((c) => c.id);
     expect(missing).toEqual([]);
+  });
+});
+
+// Kid-ownable household cards we deliberately leave unpaid, with the reason.
+const UNPAID_BY_CHOICE: Record<string, string> = {
+  'community-and-volunteering': 'Volunteering and showing up for the community is not paid work.',
+  'community-service': 'Service to others is not paid work.',
+  'extended-family': 'Keeping up relationships with relatives is not paid work.',
+  'extended-family-ties': 'Keeping up relationships with relatives is not paid work.',
+  'test-prep': "A teen owning their own test registration and prep is their own schooling, which is expected.",
+};
+
+describe('allowance pay', () => {
+  it('adult-only, expected, unicorn and wild cards have no pay', () => {
+    for (const c of cards) {
+      if (c.minOwnerAge >= 18 || c.expected || c.suit === 'unicorn' || c.suit === 'wild') {
+        expect(c.pay, `${c.id} should be unpaid`).toBeUndefined();
+      }
+    }
+  });
+
+  it('every kid-ownable household card is paid unless listed with a reason', () => {
+    const missing = cards
+      .filter((c) => c.minOwnerAge <= 17 && !c.expected && c.suit !== 'unicorn' && c.suit !== 'wild')
+      .filter((c) => !c.pay && !UNPAID_BY_CHOICE[c.id])
+      .map((c) => c.id);
+    expect(missing).toEqual([]);
+    for (const id of Object.keys(UNPAID_BY_CHOICE)) expect(cardsById[id]?.pay, id).toBeUndefined();
+  });
+
+  it('pay amounts are sane', () => {
+    for (const c of cards) {
+      if (!c.pay) continue;
+      expect(c.pay.amount, c.id).toBeGreaterThan(0);
+      expect(c.pay.amount, c.id).toBeLessThanOrEqual(50);
+      if (c.pay.per === 'time') expect(c.pay.timesPerWeek, c.id).toBeGreaterThan(0);
+    }
+  });
+
+  it('includes the expected personal cards', () => {
+    const expected = cards.filter((c) => c.expected).map((c) => c.id);
+    expect(expected).toEqual(
+      expect.arrayContaining(['own-room', 'own-laundry', 'own-dishes', 'personal-hygiene', 'own-homework', 'own-schedule-and-gear']),
+    );
   });
 });

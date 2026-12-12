@@ -166,3 +166,19 @@ Documented for later; nothing in the repo does this yet.
 
 Check GitHub's current list of Pages IP addresses in their docs ("Managing a custom domain for
 your GitHub Pages site") before entering them.
+
+## Allowance overrides (migration 0002)
+
+Cards carry a default allowance in the app's deck data. To let parents change amounts per
+card, the database needs one more migration:
+
+- **Already ran 0001?** Open **SQL Editor → New query**, paste
+  [`supabase/migrations/0002_card_pay.sql`](../supabase/migrations/0002_card_pay.sql) and press
+  **Run** once. It is safe to run again.
+- **Fresh project?** Run `0001_init.sql`, then `0002_card_pay.sql`, then set the passcode.
+- If you ever re-run `0001_init.sql`, run `0002_card_pay.sql` again right after it (0001
+  replaces `fp_get_state` with a version that doesn't return allowance overrides).
+
+Until 0002 is run the app still works with the default amounts; the card page's
+**Edit allowance** button (shown to parents) then explains that the migration is needed.
+Only members with the **parent** role can change an allowance.

@@ -61,7 +61,6 @@ export const wildCards: Card[] = [
     suit: 'wild',
     summary: 'Coordinating care, appointments and the rest of family life when someone is seriously ill or hurt.',
     hoursPerWeek: 10,
-    hireOutPerWeek: 150,
     frequency: 'occasional',
     dailyGrind: false,
     conception: 'Understand the diagnosis and what care is needed, and decide who leads medical decisions and who keeps the house running.',
@@ -79,7 +78,7 @@ export const wildCards: Card[] = [
     ],
     minOwnerAge: 18,
     minHelperAge: 10,
-    notes: ACTIVE_NOTE + ' Hire-out covers in-home help or extra meal delivery.',
+    notes: ACTIVE_NOTE,
   },
   {
     id: 'death-in-family',
@@ -113,7 +112,6 @@ export const wildCards: Card[] = [
     suit: 'wild',
     summary: 'Getting the whole household packed, moved, and settled into a new home.',
     hoursPerWeek: 15,
-    hireOutPerWeek: 400,
     frequency: 'occasional',
     dailyGrind: false,
     conception: 'Decide on timing, budget and how much to hire out, and what to keep, sell or donate.',
@@ -131,7 +129,7 @@ export const wildCards: Card[] = [
     ],
     minOwnerAge: 18,
     minHelperAge: 6,
-    notes: ACTIVE_NOTE + ' Hire-out is a full-service mover spread over an active month.',
+    notes: ACTIVE_NOTE,
   },
   {
     id: 'new-pet',
@@ -162,7 +160,6 @@ export const wildCards: Card[] = [
     suit: 'wild',
     summary: 'Running a remodel or major repair while the family keeps living in the house.',
     hoursPerWeek: 6,
-    hireOutPerWeek: 100,
     frequency: 'occasional',
     dailyGrind: false,
     conception: 'Decide the scope, budget and must-haves, and what disruption the family can live with.',
@@ -179,7 +176,7 @@ export const wildCards: Card[] = [
     ],
     minOwnerAge: 18,
     minHelperAge: 12,
-    notes: ACTIVE_NOTE + ' Hire-out covers a project manager or owner\'s rep.',
+    notes: ACTIVE_NOTE,
   },
   {
     id: 'household-member-change',
@@ -283,7 +280,6 @@ export const wildCards: Card[] = [
     suit: 'wild',
     summary: 'Keeping the family safe and recovering after a storm, fire, flood, outage or other emergency.',
     hoursPerWeek: 12,
-    hireOutPerWeek: 200,
     frequency: 'occasional',
     dailyGrind: false,
     conception: 'Decide whether to stay or evacuate, what is damaged, and what recovery the family needs.',
@@ -300,7 +296,7 @@ export const wildCards: Card[] = [
     ],
     minOwnerAge: 18,
     minHelperAge: 8,
-    notes: ACTIVE_NOTE + ' Hire-out covers cleanup or restoration crews.',
+    notes: ACTIVE_NOTE,
   },
 ];
 
