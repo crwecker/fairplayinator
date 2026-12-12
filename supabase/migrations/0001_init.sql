@@ -42,6 +42,15 @@
 -- The fp_get_state shape mirrors AppState in src/repo/types.ts.
 -- =============================================================================
 
+-- Guard: after 0004 (multi-family) this file must never run again; it would recreate
+-- the old single-family passcode functions.
+do $$
+begin
+  if to_regclass('public.families') is not null then
+    raise exception 'This database is already multi-family (0004); do not re-run 0001-0003';
+  end if;
+end $$;
+
 create extension if not exists pgcrypto with schema extensions;
 
 -- -----------------------------------------------------------------------------

@@ -21,6 +21,15 @@
 -- separate from fp_get_state so this file never conflicts with 0002.
 -- =============================================================================
 
+-- Guard: after 0004 (multi-family) this file must never run again; it would recreate
+-- the old single-family passcode functions.
+do $$
+begin
+  if to_regclass('public.families') is not null then
+    raise exception 'This database is already multi-family (0004); do not re-run 0001-0003';
+  end if;
+end $$;
+
 create table if not exists public.chore (
   id           uuid primary key default gen_random_uuid(),
   name         text not null check (char_length(name) between 1 and 80),
