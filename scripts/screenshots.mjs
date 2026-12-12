@@ -33,7 +33,7 @@ async function waitForServer() {
   throw new Error('vite preview did not start (did you run `npm run build`?)');
 }
 
-/** Deal cards, confirm a few baselines, agree some standards and log a check-in. */
+/** Deal cards (several paid ones to kids), agree some standards and log a check-in. */
 function seedDemo({ store }) {
   const s = JSON.parse(localStorage.getItem(store));
   const bySlot = Object.fromEntries(s.members.map((m) => [m.slot, m.id]));
@@ -59,12 +59,10 @@ function seedDemo({ store }) {
     ['creative-pursuit', 'p2', ''],
     ['fitness-goal', 't1', ''],
   ];
-  const known = new Set(Object.keys(s.baselines));
   let day = 20;
   for (const [cardId, slot, msc] of deals) {
     const owner = bySlot[slot];
     if (!owner) continue;
-    if (!known.has(cardId) && !['creative-pursuit', 'fitness-goal'].includes(cardId)) continue;
     const at = iso(day--);
     s.cardStates[cardId] = {
       cardId,
@@ -79,26 +77,8 @@ function seedDemo({ store }) {
     };
     s.events.unshift({ id: crypto.randomUUID(), cardId, kind: 'dealt', fromId: null, toId: owner, byId: bySlot.p2, at });
   }
-  // A couple of confirmed (non-placeholder) baselines.
-  if (s.baselines.dishes) {
-    s.baselines.dishes = {
-      cardId: 'dishes',
-      isPlaceholder: false,
-      shares: [
-        { memberId: bySlot.p2, percent: 40 },
-        { memberId: bySlot.p1, percent: 20 },
-        { memberId: bySlot.a1, percent: 20 },
-        { memberId: bySlot.t1, percent: 10 },
-        { memberId: bySlot.t2, percent: 10 },
-      ],
-      updatedAt: iso(21),
-    };
-  }
-  if (s.baselines['weeknight-dinners']) s.baselines['weeknight-dinners'].isPlaceholder = false;
-  if (s.baselines.laundry) s.baselines.laundry.isPlaceholder = false;
-  s.events.unshift({ id: crypto.randomUUID(), cardId: 'dishes', kind: 'baseline-updated', fromId: null, toId: null, byId: bySlot.p1, at: iso(21) });
   // One card out of play.
-  if (known.has('snow-and-outdoor-seasonal')) {
+  {
     s.cardStates['snow-and-outdoor-seasonal'] = {
       cardId: 'snow-and-outdoor-seasonal',
       ownerId: null,
@@ -123,14 +103,12 @@ function seedDemo({ store }) {
     createdAt: iso(3),
   });
   localStorage.setItem(store, JSON.stringify(s));
-  localStorage.setItem('fairplayinator.readRules', '1');
 }
 
 const PAGES = [
   ['home', '#/'],
   ['cards', '#/cards'],
   ['card-detail', '#/cards/dishes'],
-  ['baseline', '#/baseline'],
   ['accounting', '#/accounting'],
   ['playbook', '#/playbook'],
   ['check-ins', '#/check-ins'],

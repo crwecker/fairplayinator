@@ -1,6 +1,5 @@
-import { useEffect, type MouseEvent, type ReactNode } from 'react';
+import { type MouseEvent, type ReactNode } from 'react';
 import { Link } from 'react-router';
-import { READ_RULES_KEY } from '../app/keys';
 
 // All text on this page is our own explanation of how our family uses the system.
 // Never copy or closely paraphrase the book here.
@@ -20,9 +19,6 @@ const TOC = [
 ] as const;
 
 export function PlaybookPage() {
-  useEffect(() => {
-    localStorage.setItem(READ_RULES_KEY, '1');
-  }, []);
 
   return (
     <div className="space-y-5">
@@ -71,8 +67,8 @@ export function PlaybookPage() {
                 unicorn space, and it is a goal of the system, not a reward for finishing chores.
               </Rule>
               <Rule n={3} title="Begin from today, no blame">
-                No guilt about how things got lopsided. We record who does what today, honestly, and move forward from there. The
-                baseline is a starting line.
+                No guilt about how things got lopsided. We look honestly at who does what today and move forward from there.
+                Today is a starting line, not a verdict.
               </Rule>
               <Rule n={4} title="Agree what good enough means">
                 We decide together what matters to our family and what &quot;good enough&quot; looks like for each job. Then the
@@ -175,7 +171,7 @@ export function PlaybookPage() {
             <ol>
               <li>Read these rules together.</li>
               <li>Take out the cards that don&apos;t apply to us.</li>
-              <li>Record the baseline: who does each card today.</li>
+              <li>Talk honestly about who does each card today.</li>
               <li>Deal the starter Happy Hand and agree each minimum standard.</li>
               <li>Hold a weekly check-in.</li>
               <li>Re-deal as life changes, and add cards over time.</li>
@@ -214,11 +210,7 @@ export function PlaybookPage() {
                 deal, release, or mark a card in or out of play.
               </li>
               <li>
-                <Link to="/baseline">Baseline</Link>: who does each card today, as percentages. Placeholder guesses are marked until
-                we replace them.
-              </li>
-              <li>
-                <Link to="/accounting">Balance</Link>: hours per person, today versus the new deal, each kid&apos;s potential
+                <Link to="/accounting">Balance</Link>: hours per person from the cards they own, each kid&apos;s potential
                 allowance, and a unicorn check.
               </li>
               <li>

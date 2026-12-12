@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import type { Card, CardPay } from '../data/types';
 import type { AppState, CardState } from '../repo/types';
 import {
-  baselineLedger,
   isInPlay,
   ownershipLedger,
   potentialAllowance,
@@ -51,7 +50,6 @@ function state(partial: Partial<AppState> = {}): AppState {
       { id: 'k', name: 'K', role: 'teen', birthYear: 2010, slot: 't1', color: '#000000', createdAt: '' },
     ],
     cardStates: {},
-    baselines: {},
     events: [],
     checkIns: [],
     ...partial,
@@ -70,7 +68,6 @@ const cs = (cardId: string, ownerId: string | null, inPlay: boolean | null = nul
   updatedBy: null,
 });
 
-const share = (memberId: string, percent: number) => ({ memberId, percent });
 
 describe('isInPlay', () => {
   it('defaults wild cards out of play and others in play', () => {
@@ -78,42 +75,6 @@ describe('isInPlay', () => {
     expect(isInPlay(cards[3])).toBe(false);
     expect(isInPlay(cards[3], { inPlay: true })).toBe(true);
     expect(isInPlay(cards[0], { inPlay: false })).toBe(false);
-  });
-});
-
-describe('baselineLedger', () => {
-  it('splits hours by percent over workload cards only', () => {
-    const s = state({
-      baselines: {
-        dishes: { cardId: 'dishes', isPlaceholder: false, shares: [share('a', 70), share('b', 30)], updatedAt: '' },
-        rides: { cardId: 'rides', isPlaceholder: true, shares: [share('b', 100)], updatedAt: '' },
-        mowing: { cardId: 'mowing', isPlaceholder: true, shares: [share('k', 100)], updatedAt: '' },
-        'wild-move': { cardId: 'wild-move', isPlaceholder: true, shares: [share('a', 100)], updatedAt: '' },
-        painting: { cardId: 'painting', isPlaceholder: true, shares: [share('a', 100)], updatedAt: '' },
-        'own-room': { cardId: 'own-room', isPlaceholder: true, shares: [share('a', 100)], updatedAt: '' },
-      },
-    });
-    const l = baselineLedger(cards, s);
-    expect(l.byMember.a).toBe(7);
-    expect(l.byMember.b).toBe(3 + 4);
-    expect(l.byMember.k).toBe(2);
-    expect(l.byMember[UNOWNED]).toBe(0);
-    expect(l.total).toBe(16);
-  });
-
-  it('puts unrecorded, nobody and leftover percent in the unowned bucket', () => {
-    const s = state({ baselines: { dishes: { cardId: 'dishes', isPlaceholder: false, shares: [share('a', 60)], updatedAt: '' } } });
-    const l = baselineLedger(cards, s);
-    expect(l.byMember.a).toBeCloseTo(6);
-    expect(l.byMember[UNOWNED]).toBeCloseTo(4 + 4 + 2);
-  });
-
-  it('counts an activated wild card', () => {
-    const s = state({
-      cardStates: { 'wild-move': cs('wild-move', null, true) },
-      baselines: { 'wild-move': { cardId: 'wild-move', isPlaceholder: false, shares: [share('b', 100)], updatedAt: '' } },
-    });
-    expect(baselineLedger(cards, s).byMember.b).toBe(20);
   });
 });
 

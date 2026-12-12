@@ -1,4 +1,4 @@
-import type { BaselineSplit, Card } from '../types';
+import type { Card } from '../types';
 
 // Home suit: running the house itself. Written in our own words for this household.
 export const homeCards: Card[] = [
@@ -678,33 +678,3 @@ export const homeCards: Card[] = [
     minHelperAge: 3,
   },
 ];
-
-// PLACEHOLDER baseline guesses by household slot; the family replaces these in the app.
-// p1 dad, p2 mom, a1 aunt, t1/t2 older teens, m1 younger teen, k1 youngest.
-export const homeBaseline: Record<string, BaselineSplit> = {
-  dishes: { p2: 35, p1: 20, a1: 20, t1: 8, t2: 8, m1: 5, k1: 4 },
-  'weeknight-dinners': { p2: 55, p1: 20, a1: 20, t1: 3, t2: 2 },
-  'breakfast-and-lunches': { p2: 50, p1: 15, a1: 15, t1: 5, t2: 5, m1: 5, k1: 5 },
-  groceries: { p2: 60, p1: 20, a1: 15, t1: 3, t2: 2 },
-  'meal-planning': { p2: 75, p1: 10, a1: 15 },
-  laundry: { p2: 45, p1: 10, a1: 20, t1: 8, t2: 8, m1: 5, k1: 4 },
-  'linens-and-beds': { p2: 55, p1: 10, a1: 20, t1: 4, t2: 4, m1: 4, k1: 3 },
-  'weekly-cleaning': { p2: 45, p1: 20, a1: 20, t1: 5, t2: 5, m1: 3, k1: 2 },
-  'daily-tidying': { p2: 45, p1: 15, a1: 20, t1: 5, t2: 5, m1: 5, k1: 5 },
-  'trash-and-recycling': { p1: 50, p2: 15, a1: 10, t1: 5, t2: 5, m1: 10, k1: 5 },
-  'fridge-and-pantry': { p2: 65, p1: 10, a1: 25 },
-  'household-supplies': { p2: 65, p1: 15, a1: 20 },
-  'bills-and-budget': { p1: 50, p2: 45, a1: 5 },
-  'taxes-and-insurance': { p1: 65, p2: 30, a1: 5 },
-  'mail-and-paperwork': { p2: 55, p1: 30, a1: 15 },
-  'home-repairs': { p1: 70, p2: 20, a1: 5, t2: 5 },
-  'home-maintenance': { p1: 70, p2: 20, a1: 5, t1: 5 },
-  'yard-and-garden': { p1: 55, p2: 10, a1: 5, t1: 10, t2: 10, m1: 10 },
-  'snow-and-outdoor-seasonal': { p1: 50, p2: 10, t1: 15, t2: 15, m1: 10 },
-  'pet-care': { p2: 35, p1: 15, a1: 15, t1: 5, t2: 5, m1: 10, k1: 15 },
-  'home-goods': { p2: 60, p1: 30, a1: 10 },
-  decluttering: { p2: 70, p1: 10, a1: 15, k1: 5 },
-  'storage-and-organizing': { p1: 50, p2: 35, a1: 10, m1: 5 },
-  'utilities-and-services': { p1: 60, p2: 35, a1: 5 },
-  'home-tech': { p1: 60, p2: 15, a1: 5, t1: 10, t2: 10 },
-};

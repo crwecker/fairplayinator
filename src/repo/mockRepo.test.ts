@@ -74,31 +74,6 @@ describe('MockRepo take / deal / release', () => {
   });
 });
 
-describe('MockRepo baselines', () => {
-  it('saves valid baselines and rejects totals other than 100', async () => {
-    await repo.saveBaseline('dishes', [{ memberId: 'a', percent: 70 }, { memberId: 'b', percent: 30 }, { memberId: 'b', percent: 0 }].slice(0, 2), false, 'a');
-    await expect(repo.saveBaseline('dishes', [{ memberId: 'a', percent: 90 }], false, 'a')).rejects.toMatchObject({ code: 'invalid' });
-    await repo.saveBaseline('rides', [], false, 'a');
-    const s = await repo.getState();
-    expect(s.baselines.dishes.shares).toHaveLength(2);
-    expect(s.baselines.dishes.isPlaceholder).toBe(false);
-    expect(s.baselines.rides.shares).toEqual([]);
-  });
-
-  it('seeds only missing cards and writes nothing if any entry is invalid', async () => {
-    await repo.saveBaseline('dishes', [{ memberId: 'a', percent: 100 }], false, 'a');
-    await expect(
-      repo.seedBaselines({ laundry: [{ memberId: 'a', percent: 100 }], rides: [{ memberId: 'a', percent: 50 }] }, 'a'),
-    ).rejects.toMatchObject({ code: 'invalid' });
-    expect((await repo.getState()).baselines.laundry).toBeUndefined();
-    const inserted = await repo.seedBaselines({ dishes: [{ memberId: 'b', percent: 100 }], laundry: [{ memberId: 'b', percent: 100 }] }, 'a');
-    expect(inserted).toBe(1);
-    const s = await repo.getState();
-    expect(s.baselines.dishes.shares[0].memberId).toBe('a');
-    expect(s.baselines.laundry.isPlaceholder).toBe(true);
-  });
-});
-
 describe('MockRepo members', () => {
   it('creates, enforces unique slots, and deletes with cleanup', async () => {
     const id = await repo.upsertMember({ name: ' Cam ', role: 'child', birthYear: 2016, slot: 'k1', color: '#333333' }, 'a');
@@ -106,15 +81,11 @@ describe('MockRepo members', () => {
       repo.upsertMember({ name: 'Dup', role: 'child', birthYear: 2016, slot: 'k1', color: '#333333' }, 'a'),
     ).rejects.toMatchObject({ code: 'invalid' });
     await repo.dealCard('dishes', id, 'a');
-    await repo.saveBaseline('dishes', [{ memberId: id, percent: 50 }, { memberId: 'a', percent: 50 }], false, 'a');
-    await repo.saveBaseline('laundry', [{ memberId: id, percent: 100 }], false, 'a');
     await repo.addCheckIn({ heldOn: '2026-12-06', attendees: [id, 'a'], wins: 'w', struggles: '', redeals: '', notes: '' }, 'a');
     await repo.deleteMember(id, 'a');
     const s = await repo.getState();
     expect(s.members.find((m) => m.id === id)).toBeUndefined();
     expect(s.cardStates.dishes.ownerId).toBeNull();
-    expect(s.baselines.dishes).toMatchObject({ isPlaceholder: true, shares: [{ memberId: 'a', percent: 50 }] });
-    expect(s.baselines.laundry).toBeUndefined();
     expect(s.checkIns[0].attendees).toEqual(['a']);
     expect(s.events[0]).toMatchObject({ kind: 'released', fromId: null });
   });

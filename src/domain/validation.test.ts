@@ -1,24 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { Member } from '../repo/types';
-import { validateCheckIn, validateMember, validateShares } from './validation';
+import { validateCheckIn, validateMember } from './validation';
 
 const ids = new Set(['a', 'b']);
-
-describe('validateShares', () => {
-  it('accepts 100 total, empty, and drops zeros', () => {
-    expect(validateShares([{ memberId: 'a', percent: 60 }, { memberId: 'b', percent: 40 }], ids)).toBeNull();
-    expect(validateShares([], ids)).toBeNull();
-    expect(validateShares([{ memberId: 'a', percent: 0 }], ids)).toBeNull();
-    expect(validateShares([{ memberId: 'a', percent: 100 }, { memberId: 'b', percent: 0 }], ids)).toBeNull();
-  });
-  it('rejects bad totals, fractions, unknown and duplicate members', () => {
-    expect(validateShares([{ memberId: 'a', percent: 90 }], ids)).toMatch(/100/);
-    expect(validateShares([{ memberId: 'a', percent: 50.5 }, { memberId: 'b', percent: 49.5 }], ids)).toBeTruthy();
-    expect(validateShares([{ memberId: 'z', percent: 100 }], ids)).toBeTruthy();
-    expect(validateShares([{ memberId: 'a', percent: 50 }, { memberId: 'a', percent: 50 }], ids)).toBeTruthy();
-    expect(validateShares([{ memberId: 'a', percent: -10 }, { memberId: 'b', percent: 110 }], ids)).toBeTruthy();
-  });
-});
 
 describe('validateMember', () => {
   const others: Member[] = [{ id: 'x', name: 'X', role: 'parent', birthYear: null, slot: 'p1', color: '#000000', createdAt: '' }];

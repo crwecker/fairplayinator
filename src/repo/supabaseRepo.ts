@@ -4,7 +4,7 @@
 // ping on a Realtime channel so other open tabs refetch.
 
 import { createClient, type RealtimeChannel, type SupabaseClient } from '@supabase/supabase-js';
-import type { AppState, BaselineShare, CheckInInput, MemberInput, Repo, VerifyResult } from './types';
+import type { AppState, CheckInInput, MemberInput, Repo, VerifyResult } from './types';
 import { RepoError } from './types';
 
 const CHANNEL = 'fairplayinator-changes';
@@ -78,20 +78,6 @@ export class SupabaseRepo implements Repo {
 
   async updateNotes(cardId: string, text: string, byId: string) {
     await this.call('fp_update_notes', { p_card_id: cardId, p_text: text, p_by_id: byId });
-  }
-
-  async saveBaseline(cardId: string, shares: BaselineShare[], isPlaceholder: boolean, byId: string) {
-    await this.call('fp_save_baseline', {
-      p_card_id: cardId,
-      p_shares: shares,
-      p_is_placeholder: isPlaceholder,
-      p_by_id: byId,
-    });
-  }
-
-  async seedBaselines(mapping: Record<string, BaselineShare[]>, byId: string | null) {
-    const r = await this.call('fp_seed_baselines', { p_mapping: mapping, p_by_id: byId });
-    return r.inserted ?? 0;
   }
 
   async addCheckIn(input: CheckInInput, byId: string) {

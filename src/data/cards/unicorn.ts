@@ -1,4 +1,4 @@
-import type { BaselineSplit, Card } from '../types';
+import type { Card } from '../types';
 
 // Unicorn Space: one person's protected time to pursue something that makes them interesting beyond
 // their roles. These are personal: every family member should hold one of their own, and the app
@@ -163,6 +163,3 @@ export const unicornCards: Card[] = [
     notes: PERSONAL_NOTE,
   },
 ];
-
-// Unicorn Space is personal and not part of the workload, so there is no baseline split.
-export const unicornBaseline: Record<string, BaselineSplit> = {};

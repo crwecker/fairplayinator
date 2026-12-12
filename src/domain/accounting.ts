@@ -26,7 +26,7 @@ export function isDealable(card: Card): boolean {
 }
 
 export interface Ledger {
-  /** Weekly hours keyed by member id, plus UNOWNED for work nobody holds (or no baseline recorded). */
+  /** Weekly hours keyed by member id, plus UNOWNED for work nobody holds. */
   byMember: Record<string, number>;
   total: number;
 }
@@ -41,30 +41,7 @@ function add(ledger: Ledger, key: string, hours: number) {
   ledger.byMember[key] = (ledger.byMember[key] ?? 0) + hours;
 }
 
-/**
- * Who does the work TODAY: sum of hoursPerWeek * percent / 100 over workload cards.
- * Cards with no baseline, or a baseline of "nobody", land in UNOWNED. Shares that don't
- * reach 100 (e.g. after a member was removed) put the remainder in UNOWNED too.
- */
-export function baselineLedger(cards: Card[], state: AppState): Ledger {
-  const ledger = emptyLedger(state.members.map((m) => m.id));
-  for (const card of cards) {
-    if (!countsAsWork(card, state.cardStates[card.id])) continue;
-    const hours = card.hoursPerWeek;
-    ledger.total += hours;
-    const shares = state.baselines[card.id]?.shares ?? [];
-    let assigned = 0;
-    for (const s of shares) {
-      add(ledger, s.memberId, (hours * s.percent) / 100);
-      assigned += s.percent;
-    }
-    const rest = Math.max(0, 100 - assigned);
-    if (rest > 0) add(ledger, UNOWNED, (hours * rest) / 100);
-  }
-  return ledger;
-}
-
-/** Who holds the work under the new deal: each owned card counts fully for its owner. */
+/** Who holds the work now: each owned card counts fully for its owner. */
 export function ownershipLedger(cards: Card[], state: AppState): Ledger {
   const ledger = emptyLedger(state.members.map((m) => m.id));
   for (const card of cards) {

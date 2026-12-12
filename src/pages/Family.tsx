@@ -1,22 +1,10 @@
 import { useState, type FormEvent } from 'react';
 import { useApp } from '../app/session';
 import { cards } from '../data/cards';
-import type { SlotId } from '../data/types';
 import { ageOf, isKidRole } from '../domain/age';
 import { handOf } from '../domain/accounting';
-import { SLOT_IDS } from '../domain/validation';
 import { Avatar, Section } from '../components/bits';
 import { ROLES, type Member, type MemberInput, type Role } from '../repo/types';
-
-const SLOT_LABEL: Record<SlotId, string> = {
-  p1: 'p1: parent',
-  p2: 'p2: parent',
-  a1: 'a1: other adult',
-  t1: 't1: older teen',
-  t2: 't2: older teen',
-  m1: 'm1: younger teen',
-  k1: 'k1: child',
-};
 
 const PALETTE = ['#2563eb', '#db2777', '#7c3aed', '#059669', '#0891b2', '#ea580c', '#ca8a04', '#dc2626', '#4f46e5', '#65a30d'];
 
@@ -29,7 +17,7 @@ export function FamilyPage() {
         <div>
           <h1 className="h-page">Family</h1>
           <p className="mt-1 max-w-2xl text-muted">
-            Everyone who shares the work. Birth years (kids only) drive the age-fit hints; slots map the placeholder baseline guesses.
+            Everyone who shares the work. Birth years (kids only) drive the age-fit hints.
           </p>
         </div>
         {editing !== 'new' && (
@@ -68,7 +56,6 @@ function MemberRow({ member, onEdit }: { member: Member; onEdit: () => void }) {
         <div className="text-sm capitalize text-muted">
           {member.role}
           {age !== null && `, about ${age}`}
-          {member.slot && <span className="normal-case"> · slot {member.slot}</span>}
           {age === null && isKidRole(member.role) && <span className="normal-case text-amber-700"> · add a birth year</span>}
         </div>
         <div className="text-xs text-muted">
@@ -84,11 +71,9 @@ function MemberRow({ member, onEdit }: { member: Member; onEdit: () => void }) {
 
 function MemberForm({ member, onDone }: { member?: Member; onDone: () => void }) {
   const { state, me, run, switchPerson } = useApp();
-  const used = new Set(state.members.filter((m) => m.id !== member?.id).map((m) => m.slot));
   const [name, setName] = useState(member?.name ?? '');
   const [role, setRole] = useState<Role>(member?.role ?? 'child');
   const [birthYear, setBirthYear] = useState(member?.birthYear?.toString() ?? '');
-  const [slot, setSlot] = useState<SlotId | ''>(member?.slot ?? '');
   const [color, setColor] = useState(member?.color ?? PALETTE[state.members.length % PALETTE.length]);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const kid = role === 'teen' || role === 'child';
@@ -100,7 +85,8 @@ function MemberForm({ member, onDone }: { member?: Member; onDone: () => void })
       name,
       role,
       birthYear: kid && birthYear ? Number(birthYear) : null,
-      slot: slot || null,
+      // Legacy household slot: kept as is on edit; new people don't get one.
+      slot: member?.slot ?? null,
       color,
     };
     if (await run((r) => r.upsertMember(input, me.id), member ? 'Saved' : `${name.trim()} added`)) onDone();
@@ -153,20 +139,6 @@ function MemberForm({ member, onDone }: { member?: Member; onDone: () => void })
             />
           </div>
         )}
-        <div>
-          <label className="label" htmlFor="m-slot">
-            Household slot
-          </label>
-          <select id="m-slot" className="input" value={slot} onChange={(e) => setSlot(e.target.value as SlotId | '')}>
-            <option value="">None</option>
-            {SLOT_IDS.map((s) => (
-              <option key={s} value={s} disabled={used.has(s)}>
-                {SLOT_LABEL[s]}
-                {used.has(s) ? ' (taken)' : ''}
-              </option>
-            ))}
-          </select>
-        </div>
       </div>
       <fieldset>
         <legend className="label">Color</legend>

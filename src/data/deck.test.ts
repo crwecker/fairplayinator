@@ -1,7 +1,6 @@
 // Deck sanity checks. These depend on the full card content landing in src/data/cards.
 import { describe, expect, it } from 'vitest';
 import { cards, cardsById } from './cards';
-import { baselinePlaceholders } from './baseline-placeholders';
 
 describe('deck', () => {
   it('has at least 100 cards with unique ids', () => {
@@ -23,20 +22,6 @@ describe('deck', () => {
     }
   });
 
-  it('every placeholder baseline references a real card and sums to 100', () => {
-    for (const [id, split] of Object.entries(baselinePlaceholders)) {
-      const card = cardsById[id];
-      expect(card, `placeholder for unknown card ${id}`).toBeDefined();
-      const total = Object.values(split).reduce((a, b) => a + (b ?? 0), 0);
-      if (card?.suit === 'unicorn' && total === 0) continue;
-      expect(total, `${id} total`).toBe(100);
-    }
-  });
-
-  it('every non-unicorn card has a placeholder baseline', () => {
-    const missing = cards.filter((c) => c.suit !== 'unicorn' && !c.expected && !baselinePlaceholders[c.id]).map((c) => c.id);
-    expect(missing).toEqual([]);
-  });
 });
 
 // Kid-ownable household cards we deliberately leave unpaid, with the reason.

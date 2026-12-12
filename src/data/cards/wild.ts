@@ -1,4 +1,4 @@
-import type { BaselineSplit, Card } from '../types';
+import type { Card } from '../types';
 
 // Wild suit: life events that land on a family and create a burst of work.
 // For every wild card, hoursPerWeek is the estimated weekly load WHILE THE EVENT IS ACTIVE.
@@ -299,20 +299,3 @@ export const wildCards: Card[] = [
     notes: ACTIVE_NOTE,
   },
 ];
-
-// PLACEHOLDER baseline guesses by household slot; the family replaces these in the app.
-// p1 dad, p2 mom, a1 aunt, t1/t2 twins, m1 younger teen, k1 youngest.
-export const wildBaseline: Record<string, BaselineSplit> = {
-  'new-job': { p2: 55, p1: 35, a1: 10 },
-  'job-loss': { p2: 50, p1: 50 },
-  'serious-illness-or-injury': { p2: 65, p1: 20, a1: 15 },
-  'death-in-family': { p2: 55, p1: 35, a1: 10 },
-  'moving-house': { p2: 45, p1: 30, a1: 10, t1: 5, t2: 5, m1: 3, k1: 2 },
-  'new-pet': { p2: 45, p1: 15, a1: 5, t1: 10, t2: 10, m1: 10, k1: 5 },
-  'home-renovation': { p1: 55, p2: 40, a1: 5 },
-  'household-member-change': { p2: 60, p1: 30, a1: 10 },
-  'college-departure': { p2: 60, p1: 20, t1: 10, t2: 10 },
-  'school-transition': { p2: 70, p1: 20, a1: 10 },
-  'car-trouble': { p1: 60, p2: 35, t1: 5 },
-  'emergency-or-disaster': { p1: 45, p2: 40, a1: 10, t1: 3, t2: 2 },
-};

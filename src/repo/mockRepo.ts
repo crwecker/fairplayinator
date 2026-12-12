@@ -3,7 +3,6 @@
 
 import type {
   AppState,
-  BaselineShare,
   CardEvent,
   CardEventKind,
   CardState,
@@ -16,12 +15,10 @@ import type {
 import { RepoError } from './types';
 import { cardsById } from '../data/cards';
 import {
-  normalizeShares,
   validateCardId,
   validateCardPay,
   validateCheckIn,
   validateMember,
-  validateShares,
   validateText,
 } from '../domain/validation';
 
@@ -44,7 +41,7 @@ export interface MockRepoOptions {
 }
 
 export function emptyState(): AppState {
-  return { members: [], cardStates: {}, baselines: {}, events: [], checkIns: [] };
+  return { members: [], cardStates: {}, events: [], checkIns: [] };
 }
 
 export class MockRepo implements Repo {
@@ -150,32 +147,6 @@ export class MockRepo implements Repo {
     });
   }
 
-  async saveBaseline(cardId: string, shares: BaselineShare[], isPlaceholder: boolean, byId: string): Promise<void> {
-    this.mutate(byId, (s, at) => {
-      check(validateCardId(cardId) ?? validateShares(shares, memberIds(s)));
-      s.baselines[cardId] = { cardId, isPlaceholder, shares: normalizeShares(shares).map((x) => ({ ...x })), updatedAt: at };
-      this.event(s, cardId, 'baseline-updated', null, null, byId, at);
-    });
-  }
-
-  async seedBaselines(mapping: Record<string, BaselineShare[]>, byId: string | null): Promise<number> {
-    let inserted = 0;
-    this.mutate(byId, (s, at) => {
-      const ids = memberIds(s);
-      for (const [cardId, shares] of Object.entries(mapping)) {
-        check(validateCardId(cardId) ?? validateShares(shares, ids));
-      }
-      for (const [cardId, shares] of Object.entries(mapping)) {
-        if (s.baselines[cardId]) continue;
-        s.baselines[cardId] = { cardId, isPlaceholder: true, shares: normalizeShares(shares), updatedAt: at };
-        this.event(s, cardId, 'baseline-updated', null, null, byId, at);
-        inserted++;
-      }
-      if (inserted === 0) return false;
-    });
-    return inserted;
-  }
-
   async addCheckIn(input: CheckInInput, byId: string): Promise<void> {
     this.mutate(byId, (s, at) => {
       check(validateCheckIn(input, memberIds(s)));
@@ -219,15 +190,6 @@ export class MockRepo implements Repo {
           touch(cs, at, by);
         }
         if (cs.updatedBy === memberId) cs.updatedBy = null;
-      }
-      for (const b of Object.values(s.baselines)) {
-        if (b.shares.some((x) => x.memberId === memberId)) {
-          b.shares = b.shares.filter((x) => x.memberId !== memberId);
-          b.isPlaceholder = true;
-          b.updatedAt = at;
-          // Nothing left: back to "not recorded yet" rather than a deliberate "nobody".
-          if (b.shares.length === 0) delete s.baselines[b.cardId];
-        }
       }
       for (const c of s.checkIns) {
         c.attendees = c.attendees.filter((a) => a !== memberId);

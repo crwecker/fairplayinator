@@ -11,7 +11,6 @@ import { MAX_PAY_CENTS } from '../domain/validation';
 import { SUIT_BY_ID } from '../domain/suits';
 import type { CardEvent, Member } from '../repo/types';
 import { Avatar, Empty, MemberChip, Section, SuitBadge } from '../components/bits';
-import { BaselineBlock } from '../components/BaselineEditor';
 
 export function CardDetailPage() {
   const { id = '' } = useParams();
@@ -171,12 +170,6 @@ function CardDetail({ card }: { card: Card }) {
         </div>
 
         <div className="space-y-5">
-          {!card.expected && (
-            <Section title="Today's baseline">
-              <BaselineBlock card={card} baseline={state.baselines[card.id]} />
-            </Section>
-          )}
-
           {!card.expected && card.suit !== 'unicorn' && (
             <Section title="Allowance">
               <AllowanceBlock card={card} />
@@ -399,7 +392,7 @@ const KIND_TEXT: Record<CardEvent['kind'], string> = {
   'out-of-play': 'took it out of play',
   'msc-updated': 'updated the agreed standard',
   'notes-updated': 'updated the notes',
-  'baseline-updated': 'updated the baseline',
+  'baseline-updated': 'updated who did it before',
   'pay-updated': 'changed the allowance',
 };
 

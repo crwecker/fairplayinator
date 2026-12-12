@@ -2,7 +2,7 @@
 // (supabase/migrations/0001_init.sql). Change both together.
 
 import type { SlotId } from '../data/types';
-import type { BaselineShare, CheckInInput, Member, MemberInput } from '../repo/types';
+import type { CheckInInput, Member, MemberInput } from '../repo/types';
 import { ROLES } from '../repo/types';
 
 export const SLOT_IDS: SlotId[] = ['p1', 'p2', 'a1', 't1', 't2', 'm1', 'k1'];
@@ -15,31 +15,6 @@ export const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 /** Returns an error message, or null when valid. */
 export function validateCardId(cardId: string): string | null {
   return CARD_ID_RE.test(cardId) ? null : 'Unknown card id.';
-}
-
-/**
- * Baseline shares: zero shares are dropped; the rest must be whole numbers 1..100, one per
- * member, for existing members, summing to exactly 100. An empty list means "nobody does it".
- */
-export function normalizeShares(shares: BaselineShare[]): BaselineShare[] {
-  return shares.filter((s) => s.percent !== 0);
-}
-
-export function validateShares(shares: BaselineShare[], memberIds: Set<string>): string | null {
-  const kept = normalizeShares(shares);
-  const seen = new Set<string>();
-  let total = 0;
-  for (const s of kept) {
-    if (!Number.isInteger(s.percent) || s.percent < 1 || s.percent > 100) {
-      return 'Each share must be a whole number from 0 to 100.';
-    }
-    if (!memberIds.has(s.memberId)) return 'A share refers to someone who is not in the family.';
-    if (seen.has(s.memberId)) return 'Each person can appear only once.';
-    seen.add(s.memberId);
-    total += s.percent;
-  }
-  if (kept.length > 0 && total !== 100) return `Shares must add up to 100% (now ${total}%).`;
-  return null;
 }
 
 export const MAX_PAY_CENTS = 100000;

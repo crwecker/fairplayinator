@@ -1,9 +1,7 @@
-import { baselinePlaceholders } from '../data/baseline-placeholders';
-import { mapPlaceholders } from '../domain/baselineMapping';
 import type { FamilyFileMember } from './family';
 import type { AppState, Member } from './types';
 
-/** Demo state: the roster plus slot-mapped placeholder baselines, nothing dealt yet. */
+/** Demo state: the roster, nothing dealt yet. */
 export function buildSeedState(
   roster: FamilyFileMember[],
   newId: () => string = () => crypto.randomUUID(),
@@ -19,9 +17,5 @@ export function buildSeedState(
     color: r.color,
     createdAt: at,
   }));
-  const baselines: AppState['baselines'] = {};
-  for (const [cardId, shares] of Object.entries(mapPlaceholders(baselinePlaceholders, members))) {
-    baselines[cardId] = { cardId, isPlaceholder: true, shares, updatedAt: at };
-  }
-  return { members, cardStates: {}, baselines, events: [], checkIns: [] };
+  return { members, cardStates: {}, events: [], checkIns: [] };
 }

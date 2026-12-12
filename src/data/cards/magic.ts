@@ -1,4 +1,4 @@
-import type { BaselineSplit, Card } from '../types';
+import type { Card } from '../types';
 
 // Magic suit: the relational, emotional and meaning-making work that keeps a family connected.
 // Written in our own words; hours are weekly averages for a household of seven, spread over the year.
@@ -375,23 +375,3 @@ export const magicCards: Card[] = [
     notes: 'The next year or two will be heavy for this household with two high school graduations.',
   },
 ];
-
-// PLACEHOLDER baseline guesses by household slot; the family replaces these in the app.
-// p1 dad, p2 mom, a1 aunt, t1/t2 twins, m1 younger teen, k1 youngest.
-export const magicBaseline: Record<string, BaselineSplit> = {
-  birthdays: { p2: 70, p1: 10, a1: 10, t1: 5, t2: 5 },
-  'holiday-traditions': { p2: 60, p1: 15, a1: 15, t1: 5, t2: 5 },
-  'gifts-for-others': { p2: 75, p1: 10, a1: 10, t2: 5 },
-  'thank-you-notes': { p2: 70, t1: 10, t2: 10, m1: 5, k1: 5 },
-  'family-vacations': { p2: 65, p1: 30, a1: 5 },
-  'family-meetings': { p2: 70, p1: 30 },
-  'extended-family-ties': { p2: 60, p1: 20, a1: 20 },
-  'family-friendships': { p2: 70, p1: 25, a1: 5 },
-  'emotional-check-ins': { p2: 70, p1: 20, a1: 10 },
-  'partner-connection': { p2: 65, p1: 35 },
-  'values-and-faith': { p2: 60, p1: 35, a1: 5 },
-  'photos-and-memories': { p2: 75, p1: 10, a1: 5, t2: 10 },
-  'hosting-guests': { p2: 60, p1: 25, a1: 10, t1: 5 },
-  'community-service': { p2: 65, p1: 15, a1: 10, t1: 5, t2: 5 },
-  'milestone-celebrations': { p2: 70, p1: 20, a1: 10 },
-};

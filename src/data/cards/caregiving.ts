@@ -1,4 +1,4 @@
-import type { BaselineSplit, Card } from '../types';
+import type { Card } from '../types';
 
 // Caregiving suit: caring for the kids and others. Written in our own words for this household.
 export const caregivingCards: Card[] = [
@@ -638,36 +638,3 @@ export const caregivingCards: Card[] = [
     minHelperAge: 6,
   },
 ];
-
-// PLACEHOLDER baseline guesses by household slot; the family replaces these in the app.
-// p1 dad, p2 mom, a1 aunt, t1/t2 older teens, m1 younger teen, k1 youngest.
-export const caregivingBaseline: Record<string, BaselineSplit> = {
-  'school-mornings': { p2: 55, p1: 25, a1: 15, t1: 3, t2: 2 },
-  'bedtime-routine': { p2: 60, p1: 25, a1: 15 },
-  'homework-help': { p2: 50, p1: 25, a1: 15, t1: 5, t2: 5 },
-  'school-communication': { p2: 75, p1: 20, a1: 5 },
-  'parent-teacher-conferences': { p2: 65, p1: 35 },
-  'kids-health': { p2: 75, p1: 20, a1: 5 },
-  'sick-days': { p2: 55, p1: 20, a1: 25 },
-  'mental-health-support': { p2: 70, p1: 30 },
-  extracurriculars: { p2: 55, p1: 35, a1: 10 },
-  'kids-clothing': { p2: 75, p1: 10, a1: 15 },
-  'screen-time-and-devices': { p2: 55, p1: 40, a1: 5 },
-  'social-plans': { p2: 65, p1: 25, a1: 10 },
-  'birthday-parties': { p2: 70, p1: 15, a1: 10, t1: 3, t2: 2 },
-  'discipline-and-values': { p2: 50, p1: 40, a1: 10 },
-  'teen-driving-practice': { p1: 55, p2: 35, a1: 10 },
-  'college-applications': { p2: 60, p1: 30, a1: 10 },
-  'test-prep': { p2: 60, p1: 25, t1: 8, t2: 7 },
-  'teen-jobs': { p1: 50, p2: 40, a1: 10 },
-  'summer-and-breaks': { p2: 75, p1: 15, a1: 10 },
-  'childcare-coverage': { p2: 50, p1: 15, a1: 25, t1: 5, t2: 5 },
-  'chores-and-allowance': { p2: 60, p1: 35, a1: 5 },
-  'puberty-and-health-talks': { p2: 55, p1: 45 },
-  'kids-celebrations-and-milestones': { p2: 65, p1: 25, a1: 10 },
-  'elder-care': { p2: 50, p1: 25, a1: 25 },
-  'adult-at-home-support': { p2: 50, p1: 50 },
-  'extended-family': { p2: 65, p1: 25, a1: 10 },
-  'kids-documents': { p2: 70, p1: 30 },
-  'college-transition': { p2: 55, p1: 40, a1: 5 },
-};

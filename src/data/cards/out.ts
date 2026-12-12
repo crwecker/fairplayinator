@@ -1,4 +1,4 @@
-import type { BaselineSplit, Card } from '../types';
+import type { Card } from '../types';
 
 // Out suit: work that happens outside the house. Written in our own words for this household.
 export const outCards: Card[] = [
@@ -426,30 +426,3 @@ export const outCards: Card[] = [
     minOwnerAge: 18,
   },
 ];
-
-// PLACEHOLDER baseline guesses by household slot; the family replaces these in the app.
-// p1 dad, p2 mom, a1 aunt, t1/t2 older teens, m1 younger teen, k1 youngest.
-export const outBaseline: Record<string, BaselineSplit> = {
-  'school-rides': { p2: 50, p1: 25, a1: 15, t1: 5, t2: 5 },
-  'activity-driving': { p2: 45, p1: 30, a1: 15, t1: 5, t2: 5 },
-  errands: { p2: 50, p1: 25, a1: 20, t1: 3, t2: 2 },
-  'returns-and-exchanges': { p2: 65, p1: 15, a1: 10, t1: 5, t2: 5 },
-  'car-maintenance': { p1: 75, p2: 20, a1: 5 },
-  'car-fuel-and-cleaning': { p1: 45, p2: 30, a1: 10, t1: 8, t2: 7 },
-  'adult-medical-appointments': { p2: 50, p1: 30, a1: 20 },
-  'banking-and-post': { p1: 45, p2: 40, a1: 15 },
-  'kids-shopping-trips': { p2: 70, p1: 10, a1: 20 },
-  'big-store-runs': { p1: 50, p2: 35, a1: 10, t1: 5 },
-  'gifts-shopping': { p2: 70, p1: 10, a1: 15, t2: 5 },
-  'teen-job-rides': { p2: 40, p1: 35, a1: 15, t1: 5, t2: 5 },
-  'medical-runs-for-kids': { p2: 70, p1: 20, a1: 10 },
-  'family-travel-logistics': { p2: 60, p1: 35, a1: 5 },
-  'other-adult-rides': { p2: 50, p1: 40, t1: 5, t2: 5 },
-  'library-and-school-dropoffs': { p2: 55, p1: 20, a1: 25 },
-  'dry-cleaning-and-tailoring': { p2: 60, p1: 30, a1: 10 },
-  'community-and-volunteering': { p2: 60, p1: 25, a1: 5, t1: 5, t2: 5 },
-  'party-and-event-attendance': { p2: 60, p1: 30, a1: 10 },
-  'auto-insurance-and-claims': { p1: 70, p2: 30 },
-  'pet-outings': { p2: 50, p1: 30, a1: 20 },
-  'carpool-coordination': { p2: 75, p1: 20, a1: 5 },
-};

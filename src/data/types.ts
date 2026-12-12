@@ -9,8 +9,8 @@ export type SuitId = 'home' | 'out' | 'caregiving' | 'magic' | 'wild' | 'unicorn
 export type Frequency = 'daily' | 'weekly' | 'monthly' | 'seasonal' | 'occasional';
 
 /**
- * Household slots used by placeholder baseline data, so the deck and placeholders never
- * name real people. Each roster member maps to one slot (see family.example.json).
+ * Optional household slots, stored on members (see family.example.json). Kept for the
+ * database and demo data; the app no longer uses them for anything.
  * p1, p2: the parents. a1: another adult at home. t1, t2: older teens. m1: younger teen. k1: child.
  */
 export type SlotId = 'p1' | 'p2' | 'a1' | 't1' | 't2' | 'm1' | 'k1';
@@ -70,5 +70,3 @@ export function weeklyPay(card: Pick<Card, 'pay' | 'expected'>): number {
   return pay.per === 'week' ? pay.amount : pay.amount * pay.timesPerWeek;
 }
 
-/** Placeholder baseline: who does this card today, as percent shares by slot. Sums to 100. */
-export type BaselineSplit = Partial<Record<SlotId, number>>;

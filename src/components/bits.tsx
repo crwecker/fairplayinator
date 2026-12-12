@@ -40,14 +40,6 @@ export function MemberChip({ member }: { member: Member | null | undefined }) {
   );
 }
 
-export function PlaceholderBadge() {
-  return (
-    <span className="chip border border-dashed border-amber-400 bg-amber-50 text-[10px] uppercase tracking-wider text-amber-800">
-      Placeholder
-    </span>
-  );
-}
-
 export function Section({ title, action, children, className = '' }: { title: ReactNode; action?: ReactNode; children: ReactNode; className?: string }) {
   return (
     <section className={`card-surface p-4 sm:p-5 ${className}`}>
@@ -70,17 +62,6 @@ export function Bar({ value, max, color, label }: { value: number; max: number; 
   return (
     <div className="h-3 w-full overflow-hidden rounded-full bg-stone-100" role="img" aria-label={label}>
       <div className="h-full rounded-full transition-[width] duration-500" style={{ width: `${pct}%`, background: color }} />
-    </div>
-  );
-}
-
-/** A stacked bar of member shares (percent), used for baseline splits. */
-export function SplitBar({ parts }: { parts: { color: string; percent: number; label: string }[] }) {
-  return (
-    <div className="flex h-2.5 w-full overflow-hidden rounded-full bg-stone-100">
-      {parts.map((p, i) => (
-        <div key={i} title={`${p.label}: ${p.percent}%`} style={{ width: `${p.percent}%`, background: p.color }} />
-      ))}
     </div>
   );
 }

@@ -8,7 +8,6 @@ import { LoginPage } from './pages/Login';
 import { HomePage } from './pages/Home';
 import { CardsPage } from './pages/Cards';
 import { CardDetailPage } from './pages/CardDetail';
-import { BaselinePage } from './pages/Baseline';
 import { AccountingPage } from './pages/Accounting';
 import { PlaybookPage } from './pages/Playbook';
 import { CheckInsPage } from './pages/CheckIns';
@@ -35,7 +34,6 @@ function Gate() {
         <Route index element={<HomePage />} />
         <Route path="cards" element={<CardsPage />} />
         <Route path="cards/:id" element={<CardDetailPage />} />
-        <Route path="baseline" element={<BaselinePage />} />
         <Route path="accounting" element={<AccountingPage />} />
         <Route path="playbook" element={<PlaybookPage />} />
         <Route path="check-ins" element={<CheckInsPage />} />

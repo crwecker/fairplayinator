@@ -13,7 +13,7 @@ export interface Member {
   role: Role;
   /** Kids only; adults leave it null. Age = current year - birthYear. */
   birthYear: number | null;
-  /** Household slot used to map placeholder baselines; at most one member per slot. */
+  /** Optional household slot (legacy; unused by the app). At most one member per slot. */
   slot: SlotId | null;
   /** CSS hex color, e.g. "#2563eb". */
   color: string;
@@ -37,19 +37,6 @@ export interface CardState {
   updatedBy: string | null;
 }
 
-export interface BaselineShare {
-  memberId: string;
-  percent: number;
-}
-
-export interface BaselineCard {
-  cardId: string;
-  isPlaceholder: boolean;
-  /** Empty = nobody does this today. Otherwise integer percents summing to 100. */
-  shares: BaselineShare[];
-  updatedAt: string;
-}
-
 export type CardEventKind =
   | 'taken'
   | 'released'
@@ -58,6 +45,7 @@ export type CardEventKind =
   | 'out-of-play'
   | 'msc-updated'
   | 'notes-updated'
+  /** Legacy event kind from the removed Baseline page; old history may contain it. */
   | 'baseline-updated'
   | 'pay-updated';
 
@@ -89,8 +77,11 @@ export interface AppState {
   members: Member[];
   /** Keyed by card id; cards with no row have default state. */
   cardStates: Record<string, CardState>;
-  /** Keyed by card id; cards with no row have no recorded baseline. */
-  baselines: Record<string, BaselineCard>;
+  /**
+   * Legacy: the database still returns baseline data, but the app no longer uses it.
+   * Typed loosely so old and new servers both fit.
+   */
+  baselines?: unknown;
   /** Most recent first (server caps at 500). */
   events: CardEvent[];
   /** Most recent first. */
@@ -158,15 +149,11 @@ export interface Repo {
    * (the server doesn't know the deck).
    */
   setCardPay(cardId: string, cents: number | null, byId: string): Promise<void>;
-  /** fp_save_baseline: shares must sum to 100, or be empty (nobody). */
-  saveBaseline(cardId: string, shares: BaselineShare[], isPlaceholder: boolean, byId: string): Promise<void>;
-  /** fp_seed_baselines: inserts placeholders only for cards with no baseline yet. Returns count inserted. */
-  seedBaselines(mapping: Record<string, BaselineShare[]>, byId: string | null): Promise<number>;
   /** fp_add_check_in */
   addCheckIn(input: CheckInInput, byId: string): Promise<void>;
   /** fp_upsert_member: returns the member id. */
   upsertMember(input: MemberInput, byId: string | null): Promise<string>;
-  /** fp_delete_member: releases their cards and removes their baseline shares. */
+  /** fp_delete_member: releases their cards (the server also clears legacy baseline shares). */
   deleteMember(memberId: string, byId: string | null): Promise<void>;
   /** Subscribe to "something changed" pings from other clients. Returns unsubscribe. */
   onRemoteChange(cb: () => void): () => void;
