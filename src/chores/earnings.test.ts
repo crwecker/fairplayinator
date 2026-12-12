@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { earningsFor, weekRange } from './earnings';
+import { choreTotals, weekEnd, weekRange } from './earnings';
 import type { ChoreLog, ChorePayout } from './types';
 
 const log = (id: string, memberId: string, doneOn: string, priceCents: number, payoutId: string | null = null): ChoreLog => ({
@@ -27,8 +27,14 @@ describe('weekRange', () => {
   });
 });
 
-describe('earningsFor', () => {
-  const today = new Date(2026, 11, 12, 12);
+describe('weekEnd', () => {
+  it('adds six days across month boundaries', () => {
+    expect(weekEnd('2026-12-28')).toBe('2027-01-03');
+  });
+});
+
+describe('choreTotals', () => {
+  const week = '2026-12-07';
   const payouts: ChorePayout[] = [{ id: 'p1', memberId: 'k', amountCents: 1500, paidBy: 'mom', paidAt: '2026-12-08T20:00:00.000Z', note: '' }];
   const logs = [
     log('a', 'k', '2026-12-06', 1000, 'p1'), // last Sunday, paid
@@ -39,7 +45,8 @@ describe('earningsFor', () => {
   ];
 
   it('sums this week (paid or not), unpaid balance and payouts', () => {
-    expect(earningsFor('k', logs, payouts, today)).toEqual({
+    expect(choreTotals('k', logs, payouts, week)).toEqual({
+      memberId: 'k',
       thisWeekCents: 500 + 800,
       unpaidCents: 800 + 300,
       unpaidCount: 2,
@@ -49,6 +56,6 @@ describe('earningsFor', () => {
   });
 
   it('is all zeros for someone with no logs', () => {
-    expect(earningsFor('nobody', logs, payouts, today)).toEqual({ thisWeekCents: 0, unpaidCents: 0, unpaidCount: 0, paidCents: 0, logCount: 0 });
+    expect(choreTotals('nobody', logs, payouts, week)).toEqual({ memberId: 'nobody', thisWeekCents: 0, unpaidCents: 0, unpaidCount: 0, paidCents: 0, logCount: 0 });
   });
 });

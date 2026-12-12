@@ -187,8 +187,8 @@ function MemberForm({ member, onDone }: { member?: Member; onDone: () => void })
       <div className="flex flex-wrap items-center gap-2 pt-1">
         {member &&
           (confirmDelete ? (
-            <span className="flex items-center gap-2 text-sm">
-              Remove {member.name}?
+            <span className="flex flex-wrap items-center gap-2 text-sm">
+              Remove {member.name}? Their cards become unowned; their chore history stays (shown as &quot;Someone&quot;).
               <button type="button" className="btn-danger px-2.5 py-1 text-xs" onClick={remove}>
                 Yes, remove
               </button>

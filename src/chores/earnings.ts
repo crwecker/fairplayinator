@@ -1,5 +1,6 @@
-// Pure chore earnings math. Weeks run Monday to Sunday in local time.
-import type { ChoreLog, ChorePayout } from './types';
+// Pure chore earnings math. Weeks run Monday to Sunday in local time. The server computes
+// the same totals in fp_get_chores (over all logs); the mock uses choreTotals below.
+import type { ChoreLog, ChorePayout, ChoreTotals } from './types';
 
 function isoDate(d: Date): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -14,33 +15,29 @@ export function weekRange(today: Date = new Date()): { start: string; end: strin
   return { start: isoDate(monday), end: isoDate(sunday) };
 }
 
+/** Sunday for a Monday given as YYYY-MM-DD. */
+export function weekEnd(weekStart: string): string {
+  const [y, m, d] = weekStart.split('-').map(Number);
+  return isoDate(new Date(y, m - 1, d + 6));
+}
+
 export function todayIso(today: Date = new Date()): string {
   return isoDate(today);
 }
 
-export interface Earnings {
-  /** Cents earned for chores done this week (paid or not). */
-  thisWeekCents: number;
-  /** Cents logged but not yet paid out. */
-  unpaidCents: number;
-  unpaidCount: number;
-  /** All-time cents paid out. */
-  paidCents: number;
-  logCount: number;
-}
-
-export function earningsFor(memberId: string, logs: ChoreLog[], payouts: ChorePayout[], today: Date = new Date()): Earnings {
-  const { start, end } = weekRange(today);
-  const e: Earnings = { thisWeekCents: 0, unpaidCents: 0, unpaidCount: 0, paidCents: 0, logCount: 0 };
+/** Totals for one member over all logs/payouts, for the week starting weekStart. */
+export function choreTotals(memberId: string, logs: ChoreLog[], payouts: ChorePayout[], weekStart: string): ChoreTotals {
+  const end = weekEnd(weekStart);
+  const t: ChoreTotals = { memberId, thisWeekCents: 0, unpaidCents: 0, unpaidCount: 0, logCount: 0, paidCents: 0 };
   for (const l of logs) {
     if (l.memberId !== memberId) continue;
-    e.logCount++;
-    if (l.doneOn >= start && l.doneOn <= end) e.thisWeekCents += l.priceCents;
+    t.logCount++;
+    if (l.doneOn >= weekStart && l.doneOn <= end) t.thisWeekCents += l.priceCents;
     if (!l.payoutId) {
-      e.unpaidCents += l.priceCents;
-      e.unpaidCount++;
+      t.unpaidCents += l.priceCents;
+      t.unpaidCount++;
     }
   }
-  for (const p of payouts) if (p.memberId === memberId) e.paidCents += p.amountCents;
-  return e;
+  for (const p of payouts) if (p.memberId === memberId) t.paidCents += p.amountCents;
+  return t;
 }

@@ -8,6 +8,7 @@
 --
 -- One-off jobs outside the Fair Play deck (wash the car, rake leaves...). Kids log
 -- each time they do one at the chore's current price; parents mark balances paid.
+-- Removing a family member keeps their chore history (member ids become null).
 -- Permissions: anyone in the family can add a chore or log one (for anyone);
 -- only parents edit/archive chores or record payouts; an unpaid log can be deleted
 -- by whoever logged it or a parent; paid logs are permanent.
@@ -23,7 +24,7 @@
 create table if not exists public.chore (
   id           uuid primary key default gen_random_uuid(),
   name         text not null check (char_length(name) between 1 and 80),
-  price_cents  integer not null check (price_cents between 0 and 50000),
+  price_cents  integer not null,
   note         text not null default '' check (char_length(note) <= 500),
   archived     boolean not null default false,
   created_by   uuid references public.members (id) on delete set null,
@@ -32,7 +33,7 @@ create table if not exists public.chore (
 
 create table if not exists public.chore_payout (
   id            uuid primary key default gen_random_uuid(),
-  member_id     uuid not null references public.members (id) on delete cascade,
+  member_id     uuid references public.members (id) on delete set null,
   amount_cents  integer not null check (amount_cents > 0),
   paid_by       uuid references public.members (id) on delete set null,
   paid_at       timestamptz not null default now(),
@@ -42,7 +43,7 @@ create table if not exists public.chore_payout (
 create table if not exists public.chore_log (
   id           uuid primary key default gen_random_uuid(),
   chore_id     uuid not null references public.chore (id),
-  member_id    uuid not null references public.members (id) on delete cascade,
+  member_id    uuid references public.members (id) on delete set null,
   done_on      date not null,
   price_cents  integer not null check (price_cents between 0 and 50000),
   note         text not null default '' check (char_length(note) <= 500),
@@ -50,6 +51,23 @@ create table if not exists public.chore_log (
   created_at   timestamptz not null default now(),
   payout_id    uuid references public.chore_payout (id) on delete set null
 );
+-- Chore prices: $1..$500. (Added separately so re-running over an older version of this
+-- file, which allowed $0, switches the rule; NOT VALID leaves any old rows alone.)
+alter table public.chore drop constraint if exists chore_price_cents_check;
+alter table public.chore add constraint chore_price_cents_check
+  check (price_cents between 100 and 50000) not valid;
+
+-- Removing a family member keeps their chore history (shown as "Someone"). An older
+-- version of this file used NOT NULL + ON DELETE CASCADE; switch those idempotently.
+alter table public.chore_log    alter column member_id drop not null;
+alter table public.chore_payout alter column member_id drop not null;
+alter table public.chore_log    drop constraint if exists chore_log_member_id_fkey;
+alter table public.chore_log    add constraint chore_log_member_id_fkey
+  foreign key (member_id) references public.members (id) on delete set null;
+alter table public.chore_payout drop constraint if exists chore_payout_member_id_fkey;
+alter table public.chore_payout add constraint chore_payout_member_id_fkey
+  foreign key (member_id) references public.members (id) on delete set null;
+
 create index if not exists chore_log_member_unpaid_idx on public.chore_log (member_id) where payout_id is null;
 create index if not exists chore_log_created_idx on public.chore_log (created_at desc);
 
@@ -110,8 +128,8 @@ as $$
   select case
     when p_name is null or char_length(pg_catalog.btrim(p_name)) not between 1 and 80
       then 'Chore name must be 1 to 80 characters.'
-    when p_price_cents is null or p_price_cents < 0 or p_price_cents > 50000
-      then 'Price must be between $0 and $500.'
+    when p_price_cents is null or p_price_cents < 100 or p_price_cents > 50000
+      then 'Price must be between $1 and $500.'
     when p_note is null then 'Text is missing.'
     when char_length(p_note) > 500 then 'Keep the note under 500 characters.'
     else null
@@ -122,19 +140,25 @@ $$;
 -- Read
 -- -----------------------------------------------------------------------------
 
-create or replace function public.fp_get_chores(p_passcode text)
+-- p_week_start: the client's local Monday, for thisWeekCents (defaults to this ISO week
+-- in the database's time zone). Totals cover ALL logs, not just the 1000 returned.
+-- (Older versions of this file had fp_get_chores(text); drop it so there's one signature.)
+drop function if exists public.fp_get_chores(text);
+create or replace function public.fp_get_chores(p_passcode text, p_week_start date default null)
 returns jsonb
 language plpgsql
 security definer
 set search_path = ''
 as $$
 declare
-  v_auth text;
+  v_auth  text;
+  v_start date;
 begin
   v_auth := public.fp__check_passcode(p_passcode);
   if v_auth <> 'ok' then
     return jsonb_build_object('ok', false, 'error', v_auth);
   end if;
+  v_start := coalesce(p_week_start, pg_catalog.date_trunc('week', now())::date);
 
   return jsonb_build_object('ok', true, 'state', jsonb_build_object(
     'chores', coalesce((
@@ -156,7 +180,29 @@ begin
                'id', p.id::text, 'memberId', p.member_id::text, 'amountCents', p.amount_cents,
                'paidBy', p.paid_by::text, 'paidAt', p.paid_at, 'note', p.note)
              order by p.paid_at desc, p.id desc)
-        from public.chore_payout p), '[]'::jsonb)
+        from public.chore_payout p), '[]'::jsonb),
+    'totals', coalesce((
+      select jsonb_agg(jsonb_build_object(
+               'memberId', m.id::text,
+               'thisWeekCents', coalesce(lt.this_week, 0),
+               'unpaidCents', coalesce(lt.unpaid, 0),
+               'unpaidCount', coalesce(lt.unpaid_count, 0),
+               'logCount', coalesce(lt.log_count, 0),
+               'paidCents', coalesce(pt.paid, 0))
+             order by m.created_at, m.id)
+        from public.members m
+        left join (
+          select l.member_id,
+                 sum(l.price_cents) filter (where l.done_on between v_start and v_start + 6) as this_week,
+                 sum(l.price_cents) filter (where l.payout_id is null) as unpaid,
+                 count(*) filter (where l.payout_id is null) as unpaid_count,
+                 count(*) as log_count
+            from public.chore_log l
+           group by l.member_id) lt on lt.member_id = m.id
+        left join (
+          select p.member_id, sum(p.amount_cents) as paid
+            from public.chore_payout p
+           group by p.member_id) pt on pt.member_id = m.id), '[]'::jsonb)
   ));
 end;
 $$;
@@ -362,8 +408,12 @@ $$;
 -- Payouts: parent pays a member's whole unpaid balance, atomically.
 -- -----------------------------------------------------------------------------
 
+-- p_expected_cents: the balance the parent saw. If anything changed since (a new log,
+-- an undo), refuse instead of paying a different amount than they agreed to.
+-- (Older versions had no p_expected_cents; drop that signature.)
+drop function if exists public.fp_mark_chores_paid(text, uuid, text, uuid);
 create or replace function public.fp_mark_chores_paid(
-  p_passcode text, p_member_id uuid, p_note text, p_by_id uuid)
+  p_passcode text, p_member_id uuid, p_expected_cents integer, p_note text, p_by_id uuid)
 returns jsonb
 language plpgsql
 security definer
@@ -404,6 +454,9 @@ begin
   if v_amount <= 0 then
     return public.fp__invalid('Nothing to pay.');
   end if;
+  if p_expected_cents is null or v_amount <> p_expected_cents then
+    return public.fp__invalid('Balance changed, check again.');
+  end if;
 
   insert into public.chore_payout (member_id, amount_cents, paid_by, note)
   values (p_member_id, v_amount, p_by_id, pg_catalog.btrim(p_note))
@@ -421,18 +474,18 @@ $$;
 revoke all on function public.fp__chore_role(uuid)                    from public, anon, authenticated;
 revoke all on function public.fp__chore_error(text, integer, text)    from public, anon, authenticated;
 
-revoke all on function public.fp_get_chores(text)                                       from public, anon, authenticated;
+revoke all on function public.fp_get_chores(text, date)                                 from public, anon, authenticated;
 revoke all on function public.fp_add_chore(text, text, integer, text, uuid)             from public, anon, authenticated;
 revoke all on function public.fp_update_chore(text, uuid, text, integer, text, uuid)    from public, anon, authenticated;
 revoke all on function public.fp_set_chore_archived(text, uuid, boolean, uuid)          from public, anon, authenticated;
 revoke all on function public.fp_log_chore(text, uuid, uuid, date, text, uuid)          from public, anon, authenticated;
 revoke all on function public.fp_delete_chore_log(text, uuid, uuid)                     from public, anon, authenticated;
-revoke all on function public.fp_mark_chores_paid(text, uuid, text, uuid)               from public, anon, authenticated;
+revoke all on function public.fp_mark_chores_paid(text, uuid, integer, text, uuid)      from public, anon, authenticated;
 
-grant execute on function public.fp_get_chores(text)                                    to anon, authenticated;
+grant execute on function public.fp_get_chores(text, date)                              to anon, authenticated;
 grant execute on function public.fp_add_chore(text, text, integer, text, uuid)          to anon, authenticated;
 grant execute on function public.fp_update_chore(text, uuid, text, integer, text, uuid) to anon, authenticated;
 grant execute on function public.fp_set_chore_archived(text, uuid, boolean, uuid)       to anon, authenticated;
 grant execute on function public.fp_log_chore(text, uuid, uuid, date, text, uuid)       to anon, authenticated;
 grant execute on function public.fp_delete_chore_log(text, uuid, uuid)                  to anon, authenticated;
-grant execute on function public.fp_mark_chores_paid(text, uuid, text, uuid)            to anon, authenticated;
+grant execute on function public.fp_mark_chores_paid(text, uuid, integer, text, uuid)   to anon, authenticated;

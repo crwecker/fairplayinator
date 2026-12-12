@@ -3,8 +3,8 @@ import { useApp } from '../app/session';
 import { Avatar, Empty, Section } from '../components/bits';
 import { RepoError, type Member } from '../repo/types';
 import { choresRepoFor } from './createChoresRepo';
-import { earningsFor, todayIso, weekRange } from './earnings';
-import { ChoresUnavailableError, type Chore, type ChoresRepo, type ChoresState } from './types';
+import { todayIso, weekRange } from './earnings';
+import { ChoresUnavailableError, type Chore, type ChoreTotals, type ChoresRepo, type ChoresState } from './types';
 import { fmtCents, MAX_CHORE_NAME, parseDollars, validateChore } from './validation';
 
 const kidRole = (m: Member) => m.role === 'teen' || m.role === 'child';
@@ -22,7 +22,7 @@ function useChores(chores: ChoresRepo) {
 
   const load = useCallback(async () => {
     try {
-      setData(await chores.getChores());
+      setData(await chores.getChores(weekRange().start));
       setError(null);
     } catch (e) {
       if (e instanceof ChoresUnavailableError) setUnavailable(true);
@@ -33,7 +33,7 @@ function useChores(chores: ChoresRepo) {
   useEffect(() => {
     let alive = true;
     chores
-      .getChores()
+      .getChores(weekRange().start)
       .then((s) => alive && setData(s))
       .catch((e) => {
         if (!alive) return;
@@ -69,6 +69,7 @@ export function ChoresPage() {
   const [undo, setUndo] = useState<UndoInfo | null>(null);
   const undoTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [showArchived, setShowArchived] = useState(false);
+  const [adding, setAdding] = useState(false);
   const isParent = me.role === 'parent';
 
   /** Run a chores mutation; on success reload. Returns the result or undefined on failure. */
@@ -131,7 +132,8 @@ export function ChoresPage() {
 
   const visibleChores = (data?.chores ?? []).filter((c) => showArchived || !c.archived);
   const choreById = Object.fromEntries((data?.chores ?? []).map((c) => [c.id, c]));
-  const earners = state.members.filter((m) => kidRole(m) || (data?.logs ?? []).some((l) => l.memberId === m.id));
+  const totalsById = Object.fromEntries((data?.totals ?? []).map((t) => [t.memberId, t]));
+  const earners = state.members.filter((m) => kidRole(m) || (totalsById[m.id]?.logCount ?? 0) > 0);
 
   return (
     <div className="space-y-5">
@@ -153,7 +155,14 @@ export function ChoresPage() {
             ) : (
               <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                 {earners.map((m) => (
-                  <EarningsCard key={m.id} member={m} data={data} isParent={isParent} busy={busy} onPay={(note) => act(() => chores.markChoresPaid(m.id, note, me.id), `Paid ${m.name}`)} />
+                  <EarningsCard
+                    key={m.id}
+                    member={m}
+                    totals={totalsById[m.id]}
+                    isParent={isParent}
+                    busy={busy}
+                    onPay={(expected, note) => act(() => chores.markChoresPaid(m.id, expected, note, me.id), `Paid ${m.name}`)}
+                  />
                 ))}
               </ul>
             )}
@@ -162,14 +171,28 @@ export function ChoresPage() {
           <Section
             title="Pick a chore"
             action={
-              isParent ? (
-                <label className="flex items-center gap-1.5 text-xs text-muted">
-                  <input type="checkbox" checked={showArchived} onChange={(e) => setShowArchived(e.target.checked)} />
-                  Show archived
-                </label>
-              ) : undefined
+              <button className="btn-secondary px-3 py-1.5" onClick={() => setAdding((a) => !a)} aria-expanded={adding}>
+                {adding ? 'Close' : '+ Add a chore'}
+              </button>
             }
           >
+            {adding && (
+              <AddChore
+                busy={busy}
+                onAdd={(input) =>
+                  act(() => chores.addChore(input, me.id), `Added ${input.name.trim()}`).then((r) => {
+                    if (r !== undefined) setAdding(false);
+                    return r !== undefined;
+                  })
+                }
+              />
+            )}
+            {isParent && (
+              <label className="mb-1 flex items-center justify-end gap-1.5 text-xs text-muted">
+                <input type="checkbox" checked={showArchived} onChange={(e) => setShowArchived(e.target.checked)} />
+                Show archived
+              </label>
+            )}
             {visibleChores.length === 0 ? (
               <Empty>No chores yet. Add one below.</Empty>
             ) : (
@@ -187,9 +210,9 @@ export function ChoresPage() {
                 ))}
               </ul>
             )}
-            <AddChore busy={busy} onAdd={(input) => act(() => chores.addChore(input, me.id), `Added ${input.name.trim()}`).then((r) => r !== undefined)} />
             <p className="mt-2 text-xs text-muted">
-              Anyone can add a chore. Only parents can change a name or price, or archive a chore. Archived chores stay in the history.
+              Anyone can add a chore. Only parents can change a name or price, archive a chore, or mark a balance paid. Archived chores
+              stay in the history.
             </p>
           </Section>
 
@@ -197,7 +220,7 @@ export function ChoresPage() {
         </>
       )}
 
-      <div className="pointer-events-none fixed inset-x-0 bottom-20 z-50 flex flex-col items-center gap-2 px-4 md:bottom-6" aria-live="polite">
+      <div className="pointer-events-none fixed inset-x-0 bottom-20 z-50 flex flex-col items-center gap-2 px-4 lg:bottom-6" aria-live="polite">
         {undo && (
           <div className="pointer-events-auto flex max-w-md items-center gap-3 rounded-xl bg-ink px-4 py-2.5 text-sm font-medium text-white shadow-lg">
             <span>{undo.text}</span>
@@ -225,8 +248,22 @@ function fmtWeek(): string {
   return `${f(start)} – ${f(end)}`;
 }
 
-function EarningsCard({ member, data, isParent, busy, onPay }: { member: Member; data: ChoresState; isParent: boolean; busy: boolean; onPay: (note: string) => Promise<unknown> }) {
-  const e = earningsFor(member.id, data.logs, data.payouts);
+const NO_TOTALS: Omit<ChoreTotals, 'memberId'> = { thisWeekCents: 0, unpaidCents: 0, unpaidCount: 0, logCount: 0, paidCents: 0 };
+
+function EarningsCard({
+  member,
+  totals,
+  isParent,
+  busy,
+  onPay,
+}: {
+  member: Member;
+  totals: ChoreTotals | undefined;
+  isParent: boolean;
+  busy: boolean;
+  onPay: (expectedCents: number, note: string) => Promise<unknown>;
+}) {
+  const e = totals ?? NO_TOTALS;
   const [confirm, setConfirm] = useState(false);
   const [note, setNote] = useState('');
   return (
@@ -258,7 +295,7 @@ function EarningsCard({ member, data, isParent, busy, onPay }: { member: Member;
                 className="btn-primary flex-1"
                 disabled={busy}
                 onClick={async () => {
-                  await onPay(note);
+                  await onPay(e.unpaidCents, note);
                   setConfirm(false);
                   setNote('');
                 }}
@@ -329,7 +366,7 @@ function ChoreRow({
         </div>
         <span className="shrink-0 font-display text-lg font-bold text-emerald-800">{fmtCents(chore.priceCents)}</span>
         {!chore.archived && (
-          <button className="btn-primary shrink-0 px-3" disabled={busy} onClick={() => onLog(me.id, todayIso(), '')}>
+          <button className="btn-primary shrink-0 px-3" disabled={busy} onClick={() => onLog(me.id, todayIso(), '')} aria-label={`I did this: ${chore.name}`}>
             I did this
           </button>
         )}
@@ -342,10 +379,14 @@ function ChoreRow({
         )}
         {isParent && (
           <>
-            <button className="font-semibold text-muted hover:text-ink" onClick={() => setEditing(true)}>
+            <button className="font-semibold text-muted hover:text-ink" onClick={() => setEditing(true)} aria-label={`Edit ${chore.name}`}>
               Edit
             </button>
-            <button className="font-semibold text-muted hover:text-ink" onClick={() => onArchive(!chore.archived)}>
+            <button
+              className="font-semibold text-muted hover:text-ink"
+              onClick={() => onArchive(!chore.archived)}
+              aria-label={`${chore.archived ? 'Unarchive' : 'Archive'} ${chore.name}`}
+            >
               {chore.archived ? 'Unarchive' : 'Archive'}
             </button>
           </>
@@ -448,8 +489,8 @@ function ChoreForm({
 function AddChore({ busy, onAdd }: { busy: boolean; onAdd: (input: { name: string; priceCents: number; note: string }) => Promise<boolean> }) {
   const [key, setKey] = useState(0);
   return (
-    <div className="mt-4 rounded-xl border border-dashed border-line p-3">
-      <p className="mb-2 text-sm font-semibold">Add a chore</p>
+    <div className="mb-3 rounded-xl border border-dashed border-line bg-cream/60 p-3">
+      <p className="mb-2 text-xs text-muted">Anyone can add a chore. Only parents can change a name or price, or archive a chore.</p>
       <ChoreForm
         key={key}
         initial={{ name: '', price: '', note: '' }}
@@ -467,11 +508,12 @@ function History({ data, choreById, busy, onDelete }: { data: ChoresState; chore
   const { state, me, memberById } = useApp();
   const [who, setWho] = useState('');
   const isParent = me.role === 'parent';
-  type Row = { kind: 'log'; at: string; id: string } | { kind: 'payout'; at: string; id: string };
+  // Order by when things were recorded (logs: createdAt, payouts: paidAt); the label shows doneOn.
+  type Row = { kind: 'log' | 'payout'; at: number; id: string };
   const rows: Row[] = [
-    ...data.logs.filter((l) => !who || l.memberId === who).map((l) => ({ kind: 'log' as const, at: `${l.doneOn}T${l.createdAt.slice(11)}`, id: l.id })),
-    ...data.payouts.filter((p) => !who || p.memberId === who).map((p) => ({ kind: 'payout' as const, at: p.paidAt, id: p.id })),
-  ].sort((a, b) => (a.at < b.at ? 1 : -1));
+    ...data.logs.filter((l) => !who || l.memberId === who).map((l) => ({ kind: 'log' as const, at: Date.parse(l.createdAt), id: l.id })),
+    ...data.payouts.filter((p) => !who || p.memberId === who).map((p) => ({ kind: 'payout' as const, at: Date.parse(p.paidAt), id: p.id })),
+  ].sort((a, b) => b.at - a.at);
   const logById = Object.fromEntries(data.logs.map((l) => [l.id, l]));
   const payoutById = Object.fromEntries(data.payouts.map((p) => [p.id, p]));
   const name = (id: string | null) => (id ? (memberById[id]?.name ?? 'Someone') : 'Someone');
@@ -513,7 +555,11 @@ function History({ data, choreById, busy, onDelete }: { data: ChoresState; chore
             const canDelete = !l.payoutId && (isParent || l.loggedBy === me.id);
             return (
               <li key={`l-${l.id}`} className="flex items-center gap-3 py-2.5 text-sm">
-                {memberById[l.memberId] ? <Avatar member={memberById[l.memberId]} size={22} /> : <span className="h-[22px] w-[22px]" />}
+                {l.memberId && memberById[l.memberId] ? (
+                  <Avatar member={memberById[l.memberId]} size={22} />
+                ) : (
+                  <span className="h-[22px] w-[22px] shrink-0 rounded-full border-2 border-dashed border-stone-300" />
+                )}
                 <span className="min-w-0 flex-1">
                   <strong>{name(l.memberId)}</strong> {choreById[l.choreId]?.name ?? 'a chore'}{' '}
                   <span className="font-semibold text-emerald-800">{fmtCents(l.priceCents)}</span>
@@ -523,7 +569,7 @@ function History({ data, choreById, busy, onDelete }: { data: ChoresState; chore
                 </span>
                 <span className="shrink-0 text-xs text-muted">{day(l.doneOn)}</span>
                 {canDelete && (
-                  <button className="btn-ghost shrink-0 px-2 py-1 text-xs text-rose-700" disabled={busy} onClick={() => onDelete(l.id)} aria-label="Delete entry">
+                  <button className="btn-ghost shrink-0 px-2 py-1 text-xs text-rose-700" disabled={busy} onClick={() => onDelete(l.id)} aria-label={`Delete entry: ${choreById[l.choreId]?.name ?? 'chore'} on ${day(l.doneOn)}`}>
                     Delete
                   </button>
                 )}

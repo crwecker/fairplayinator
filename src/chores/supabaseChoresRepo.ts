@@ -16,8 +16,8 @@ interface Result {
 export class SupabaseChoresRepo implements ChoresRepo {
   constructor(private readonly base: SupabaseRepo) {}
 
-  async getChores(): Promise<ChoresState> {
-    return (await this.call('fp_get_chores', {}, false)).state as ChoresState;
+  async getChores(weekStart: string): Promise<ChoresState> {
+    return (await this.call('fp_get_chores', { p_week_start: weekStart }, false)).state as ChoresState;
   }
 
   async addChore(input: ChoreInput, byId: string) {
@@ -48,8 +48,13 @@ export class SupabaseChoresRepo implements ChoresRepo {
     await this.call('fp_delete_chore_log', { p_log_id: logId, p_by_id: byId });
   }
 
-  async markChoresPaid(memberId: string, note: string, byId: string) {
-    const r = await this.call('fp_mark_chores_paid', { p_member_id: memberId, p_note: note, p_by_id: byId });
+  async markChoresPaid(memberId: string, expectedCents: number, note: string, byId: string) {
+    const r = await this.call('fp_mark_chores_paid', {
+      p_member_id: memberId,
+      p_expected_cents: expectedCents,
+      p_note: note,
+      p_by_id: byId,
+    });
     return r.amountCents ?? 0;
   }
 

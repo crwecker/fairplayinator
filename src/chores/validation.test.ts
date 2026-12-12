@@ -4,7 +4,7 @@ import { fmtCents, parseDollars, validateChore, validateChoreLog } from './valid
 describe('validateChore', () => {
   it('accepts names 1..80, prices 0..$500, notes up to 500', () => {
     expect(validateChore({ name: 'Wash the car', priceCents: 1000, note: '' })).toBeNull();
-    expect(validateChore({ name: 'x'.repeat(80), priceCents: 0, note: 'n'.repeat(500) })).toBeNull();
+    expect(validateChore({ name: 'x'.repeat(80), priceCents: 100, note: 'n'.repeat(500) })).toBeNull();
     expect(validateChore({ name: 'Big job', priceCents: 50000, note: '' })).toBeNull();
   });
   it('rejects blank or long names, bad prices and long notes', () => {
@@ -12,8 +12,10 @@ describe('validateChore', () => {
     expect(validateChore({ name: 'x'.repeat(81), priceCents: 100, note: '' })).toBeTruthy();
     expect(validateChore({ name: 'a', priceCents: 50001, note: '' })).toBeTruthy();
     expect(validateChore({ name: 'a', priceCents: -1, note: '' })).toBeTruthy();
+    expect(validateChore({ name: 'a', priceCents: 0, note: '' })).toBeTruthy();
+    expect(validateChore({ name: 'a', priceCents: 99, note: '' })).toBeTruthy();
     expect(validateChore({ name: 'a', priceCents: 1.5, note: '' })).toBeTruthy();
-    expect(validateChore({ name: 'a', priceCents: 1, note: 'n'.repeat(501) })).toBeTruthy();
+    expect(validateChore({ name: 'a', priceCents: 100, note: 'n'.repeat(501) })).toBeTruthy();
   });
 });
 

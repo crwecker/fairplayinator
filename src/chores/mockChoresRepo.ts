@@ -3,7 +3,15 @@ import type { Member } from '../repo/types';
 import { RepoError } from '../repo/types';
 import type { Chore, ChoreInput, ChoreLogInput, ChoresRepo, ChoresState } from './types';
 import { STARTER_CHORES } from './starterChores';
+import { choreTotals } from './earnings';
 import { validateChore, validateChoreLog } from './validation';
+
+/** Same order as fp_get_chores: active first, then price high to low, then name. */
+function sortChores(chores: Chore[]): Chore[] {
+  return [...chores].sort(
+    (a, b) => Number(a.archived) - Number(b.archived) || b.priceCents - a.priceCents || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0),
+  );
+}
 
 export const MOCK_CHORES_KEY = 'fairplayinator.chores.mock.v1';
 
@@ -17,7 +25,7 @@ export interface MockChoresOptions {
 
 export function seedChores(newId: () => string, at: string): ChoresState {
   const chores: Chore[] = STARTER_CHORES.map((c) => ({ id: newId(), ...c, archived: false, createdBy: null, createdAt: at }));
-  return { chores, logs: [], payouts: [] };
+  return { chores, logs: [], payouts: [], totals: [] };
 }
 
 export class MockChoresRepo implements ChoresRepo {
@@ -27,9 +35,27 @@ export class MockChoresRepo implements ChoresRepo {
     this.o = { now: () => new Date(), newId: () => crypto.randomUUID(), ...opts };
   }
 
-  async getChores(): Promise<ChoresState> {
-    await this.o.getMembers();
-    return structuredClone(this.load());
+  async getChores(weekStart: string): Promise<ChoresState> {
+    const members = await this.o.getMembers();
+    const s = structuredClone(this.load());
+    // Like ON DELETE SET NULL in SQL: people removed from the family show as "Someone".
+    const ids = new Set(members.map((m) => m.id));
+    const keep = (id: string | null) => (id && ids.has(id) ? id : null);
+    for (const c of s.chores) c.createdBy = keep(c.createdBy);
+    for (const l of s.logs) {
+      l.memberId = keep(l.memberId);
+      l.loggedBy = keep(l.loggedBy);
+    }
+    for (const p of s.payouts) {
+      p.memberId = keep(p.memberId);
+      p.paidBy = keep(p.paidBy);
+    }
+    return {
+      chores: sortChores(s.chores),
+      logs: [...s.logs].sort((a, b) => (a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : 0)).slice(0, 1000),
+      payouts: [...s.payouts].sort((a, b) => (a.paidAt < b.paidAt ? 1 : a.paidAt > b.paidAt ? -1 : 0)),
+      totals: members.map((m) => choreTotals(m.id, s.logs, s.payouts, weekStart)),
+    };
   }
 
   async addChore(input: ChoreInput, byId: string): Promise<string> {
@@ -93,7 +119,7 @@ export class MockChoresRepo implements ChoresRepo {
     });
   }
 
-  async markChoresPaid(memberId: string, note: string, byId: string): Promise<number> {
+  async markChoresPaid(memberId: string, expectedCents: number, note: string, byId: string): Promise<number> {
     let amount = 0;
     await this.mutate(byId, (s, at, by, members) => {
       requireParent(by);
@@ -102,6 +128,7 @@ export class MockChoresRepo implements ChoresRepo {
       const unpaid = s.logs.filter((l) => l.memberId === memberId && !l.payoutId);
       amount = unpaid.reduce((a, l) => a + l.priceCents, 0);
       if (amount <= 0) throw invalid('Nothing to pay.');
+      if (amount !== expectedCents) throw invalid('Balance changed, check again.');
       const id = this.o.newId();
       s.payouts.unshift({ id, memberId, amountCents: amount, paidBy: by.id, paidAt: at, note: note.trim() });
       for (const l of unpaid) l.payoutId = id;
@@ -129,7 +156,6 @@ export class MockChoresRepo implements ChoresRepo {
     if (!by) throw invalid('Unknown member; pick who you are again.');
     const s = structuredClone(this.load());
     fn(s, this.o.now().toISOString(), by, members);
-    s.logs = s.logs.slice(0, 1000);
     this.o.storage.setItem(MOCK_CHORES_KEY, JSON.stringify(s));
   }
 }

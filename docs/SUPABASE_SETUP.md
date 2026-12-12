@@ -197,4 +197,7 @@ when the chore list is empty.
 - Who can do what: anyone in the family can add a chore and log one (for themselves or
   someone else). Only parents can change a chore's name or price, archive it, or mark a
   balance paid. An unpaid entry can be deleted by whoever logged it or a parent; paid
-  entries are permanent. Each entry keeps the price at the time it was logged.
+  entries are permanent. Each entry keeps the price at the time it was logged. Prices run
+  from $1 to $500. "Mark paid" pays exactly the balance the parent saw; if it changed in the
+  meantime the app asks them to check again.
+- Removing someone on the Family page keeps their chore history; it shows as "Someone".

@@ -3,14 +3,15 @@ import type { ChoreInput, ChoreLogInput } from './types';
 
 export const MAX_CHORE_NAME = 80;
 export const MAX_CHORE_NOTE = 500;
+export const MIN_CHORE_PRICE_CENTS = 100;
 export const MAX_CHORE_PRICE_CENTS = 50000;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 export function validateChore(input: ChoreInput): string | null {
   const name = input.name.trim();
   if (name.length < 1 || name.length > MAX_CHORE_NAME) return `Chore name must be 1 to ${MAX_CHORE_NAME} characters.`;
-  if (!Number.isInteger(input.priceCents) || input.priceCents < 0 || input.priceCents > MAX_CHORE_PRICE_CENTS) {
-    return 'Price must be between $0 and $500.';
+  if (!Number.isInteger(input.priceCents) || input.priceCents < MIN_CHORE_PRICE_CENTS || input.priceCents > MAX_CHORE_PRICE_CENTS) {
+    return 'Price must be between $1 and $500.';
   }
   if (input.note.length > MAX_CHORE_NOTE) return `Keep the note under ${MAX_CHORE_NOTE} characters.`;
   return null;

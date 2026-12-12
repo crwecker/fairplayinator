@@ -18,8 +18,8 @@ export interface Chore {
 export interface ChoreLog {
   id: string;
   choreId: string;
-  /** Who did it. */
-  memberId: string;
+  /** Who did it; null if that person was removed from the family (history is kept). */
+  memberId: string | null;
   /** Local date it was done, YYYY-MM-DD. */
   doneOn: string;
   /** Price at the time of logging, in cents. */
@@ -34,19 +34,36 @@ export interface ChoreLog {
 
 export interface ChorePayout {
   id: string;
-  memberId: string;
+  /** null if that person was removed from the family. */
+  memberId: string | null;
   amountCents: number;
   paidBy: string | null;
   paidAt: string;
   note: string;
 }
 
+/** Per-member totals computed over ALL logs (not just the returned window). */
+export interface ChoreTotals {
+  memberId: string;
+  /** Cents for chores done in the requested week (paid or not). */
+  thisWeekCents: number;
+  /** Cents logged but not yet paid out. */
+  unpaidCents: number;
+  unpaidCount: number;
+  logCount: number;
+  /** All-time cents paid out. */
+  paidCents: number;
+}
+
 export interface ChoresState {
+  /** Sorted: active first, then price high to low, then name. */
   chores: Chore[];
-  /** Newest first (server caps at 1000). */
+  /** Newest first by createdAt (server returns at most 1000; totals cover everything). */
   logs: ChoreLog[];
   /** Newest first. */
   payouts: ChorePayout[];
+  /** One entry per current member. */
+  totals: ChoreTotals[];
 }
 
 export interface ChoreInput {
@@ -68,8 +85,8 @@ export interface ChoreLogInput {
  * ChoresUnavailableError when the 0003 migration hasn't been run.
  */
 export interface ChoresRepo {
-  /** fp_get_chores */
-  getChores(): Promise<ChoresState>;
+  /** fp_get_chores: weekStart is the local Monday (YYYY-MM-DD) for thisWeekCents. */
+  getChores(weekStart: string): Promise<ChoresState>;
   /** fp_add_chore: anyone. Returns the new chore id. */
   addChore(input: ChoreInput, byId: string): Promise<string>;
   /** fp_update_chore: parents only. */
@@ -80,8 +97,12 @@ export interface ChoresRepo {
   logChore(input: ChoreLogInput, byId: string): Promise<string>;
   /** fp_delete_chore_log: the person who logged it, or a parent; unpaid entries only. */
   deleteChoreLog(logId: string, byId: string): Promise<void>;
-  /** fp_mark_chores_paid: parents only; pays all unpaid logs of a member. Returns cents paid. */
-  markChoresPaid(memberId: string, note: string, byId: string): Promise<number>;
+  /**
+   * fp_mark_chores_paid: parents only; pays all unpaid logs of a member. expectedCents is
+   * the balance the parent saw; a mismatch is refused ("Balance changed, check again").
+   * Returns cents paid.
+   */
+  markChoresPaid(memberId: string, expectedCents: number, note: string, byId: string): Promise<number>;
 }
 
 export class ChoresUnavailableError extends Error {

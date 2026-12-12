@@ -23,7 +23,7 @@ const NAV: NavItem[] = [
 
 export function Credit() {
   return (
-    <footer className="mx-auto max-w-6xl px-4 pb-28 pt-10 text-center text-xs leading-relaxed text-muted md:pb-10">
+    <footer className="mx-auto max-w-6xl px-4 pb-28 pt-10 text-center text-xs leading-relaxed text-muted lg:pb-10">
       Based on{' '}
       <a className="font-semibold text-brand underline-offset-2 hover:underline" href="https://www.fairplaylife.com" target="_blank" rel="noreferrer">
         <cite>Fair Play</cite> by Eve Rodsky (2019)
@@ -55,7 +55,7 @@ export function Layout() {
             <img src="./favicon.svg" alt="" className="h-7 w-7" />
             <span className="font-display text-lg font-bold tracking-tight">Fairplayinator</span>
           </Link>
-          <nav className="ml-4 hidden items-center gap-0.5 md:flex" aria-label="Main">
+          <nav className="ml-4 hidden items-center gap-0.5 lg:flex" aria-label="Main">
             {NAV.map((n) => (
               <NavLink
                 key={n.to}
@@ -86,7 +86,7 @@ export function Layout() {
       </main>
       <Credit />
       <nav
-        className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-paper/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden"
+        className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-paper/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden"
         aria-label="Tabs"
       >
         <div className="grid grid-cols-5">
