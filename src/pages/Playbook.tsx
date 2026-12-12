@@ -19,7 +19,6 @@ const TOC = [
 ] as const;
 
 export function PlaybookPage() {
-
   return (
     <div className="space-y-5">
       <div className="card-surface overflow-hidden">
