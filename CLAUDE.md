@@ -35,3 +35,11 @@ SECURITY DEFINER RPCs.
   Use slots and the made-up `family.example.json`; `family.local.json` is gitignored.
 - Never commit real Supabase values; they come from GitHub Actions variables at build time.
 - The passcode is the only access control. Don't add features that imply stronger security.
+
+## Chores
+
+- One-off paid chores live in `src/chores/` (types, validation, earnings, starter list,
+  `ChoresRepo` with mock + Supabase implementations, page) and
+  `supabase/migrations/0003_chores.sql` (depends only on 0001; read via `fp_get_chores`, not
+  `fp_get_state`). Keep `src/chores/validation.ts` and the SQL in sync, and keep
+  `starterChores.ts` in sync with the seed list in 0003.

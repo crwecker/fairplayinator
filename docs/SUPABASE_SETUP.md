@@ -182,3 +182,19 @@ card, the database needs one more migration:
 Until 0002 is run the app still works with the default amounts; the card page's
 **Edit allowance** button (shown to parents) then explains that the migration is needed.
 Only members with the **parent** role can change an allowance.
+
+## Chores (migration 0003)
+
+The **Chores** tab (paid one-off jobs like washing the car) needs its own tables. Run
+[`supabase/migrations/0003_chores.sql`](../supabase/migrations/0003_chores.sql) once in
+**SQL Editor → New query**. It is safe to run again: it adds the 18 starter chores only
+when the chore list is empty.
+
+- 0003 depends only on `0001_init.sql`. It is independent of `0002_card_pay.sql`, so the
+  order between 0002 and 0003 doesn't matter. Fresh project: 0001, then 0002 and 0003 in
+  either order.
+- Until 0003 is run, the Chores tab says so and the rest of the app works normally.
+- Who can do what: anyone in the family can add a chore and log one (for themselves or
+  someone else). Only parents can change a chore's name or price, archive it, or mark a
+  balance paid. An unpaid entry can be deleted by whoever logged it or a parent; paid
+  entries are permanent. Each entry keeps the price at the time it was logged.

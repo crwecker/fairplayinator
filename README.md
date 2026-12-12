@@ -90,6 +90,14 @@ Setting up the real backend and deploying: [`docs/SUPABASE_SETUP.md`](docs/SUPAB
   `m1`, `k1`) rather than by person, and the real family enters itself on the Family page, which
   stores names only in Supabase.
 
+## Chores
+
+Besides the deck there is a **Chores** tab for paid one-off jobs (wash the car, rake leaves,
+clean the garage). Kids tap "I did this" each time; each chore has a price per time, and
+parents mark balances paid. Anyone can add a chore; only parents edit prices, archive chores
+or record payouts. Code lives in `src/chores/`; the database side is
+`supabase/migrations/0003_chores.sql` (independent of 0002).
+
 ## License
 
 MIT for the code. *Fair Play* and the Fair Play system belong to their author; this project
