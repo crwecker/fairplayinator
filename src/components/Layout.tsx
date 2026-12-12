@@ -13,8 +13,9 @@ interface NavItem {
 const NAV: NavItem[] = [
   { to: '/', label: 'Home', icon: 'home', phone: true },
   { to: '/cards', label: 'Cards', icon: 'cards', phone: true },
-  { to: '/baseline', label: 'Baseline', icon: 'baseline', phone: true },
+  { to: '/chores', label: 'Chores', icon: 'chores', phone: true },
   { to: '/accounting', label: 'Balance', icon: 'scale', phone: true },
+  { to: '/baseline', label: 'Baseline', icon: 'baseline', phone: false },
   { to: '/check-ins', label: 'Check-ins', icon: 'calendar', phone: false },
   { to: '/family', label: 'Family', icon: 'people', phone: false },
   { to: '/playbook', label: 'Playbook', icon: 'book', phone: false },

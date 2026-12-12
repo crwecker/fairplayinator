@@ -13,6 +13,7 @@ import { AccountingPage } from './pages/Accounting';
 import { PlaybookPage } from './pages/Playbook';
 import { CheckInsPage } from './pages/CheckIns';
 import { FamilyPage } from './pages/Family';
+import { ChoresPage } from './chores/ChoresPage';
 
 function ScrollToTop() {
   const { pathname } = useLocation();
@@ -39,6 +40,7 @@ function Gate() {
         <Route path="playbook" element={<PlaybookPage />} />
         <Route path="check-ins" element={<CheckInsPage />} />
         <Route path="family" element={<FamilyPage />} />
+        <Route path="chores" element={<ChoresPage />} />
         <Route path="more" element={<MorePage />} />
         <Route path="*" element={<HomePage />} />
       </Route>

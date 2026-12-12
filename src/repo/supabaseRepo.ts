@@ -128,6 +128,17 @@ export class SupabaseRepo implements Repo {
     return () => this.listeners.delete(cb);
   }
 
+  /** For feature modules with their own RPCs (chores): passes the passcode, returns the raw result. */
+  async rpcWithPasscode(fn: string, args: Record<string, unknown>) {
+    if (!this.passcode) throw new RepoError('unauthorized', 'Not signed in.');
+    return this.client.rpc(fn, { p_passcode: this.passcode, ...args });
+  }
+
+  /** Tell other open clients something changed (data-free broadcast). */
+  pingChanged(): void {
+    void this.channel.send({ type: 'broadcast', event: 'changed', payload: {} });
+  }
+
   private async call(fn: string, args: Record<string, unknown>, ping = true): Promise<RpcResult> {
     if (!this.passcode) throw new RepoError('unauthorized', 'Not signed in.');
     const { data, error } = await this.client.rpc(fn, { p_passcode: this.passcode, ...args });

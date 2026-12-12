@@ -11,6 +11,7 @@ const PATHS = {
   check: 'm5 12.5 4.5 4.5L19 7.5',
   search: 'm20 20-4.5-4.5M10.5 17a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13Z',
   chevron: 'm9 6 6 6-6 6',
+  chores: 'M9 5h10M9 12h10M9 19h10M4 4.5l1 1 2-2M4 11.5l1 1 2-2M4 18.5l1 1 2-2',
 } as const;
 
 export type IconName = keyof typeof PATHS;
