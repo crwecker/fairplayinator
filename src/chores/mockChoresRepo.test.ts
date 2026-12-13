@@ -97,6 +97,20 @@ describe('MockChoresRepo', () => {
     expect((await repo.getChores(WEEK)).totals.find((t) => t.memberId === 'kid')).toMatchObject({ unpaidCents: 0, paidCents: 5000 });
   });
 
+  it('deleting a chore (archive) keeps its logs and totals; restoring brings it back', async () => {
+    const choreId = await repo.addChore({ name: 'Wash car', priceCents: 1000, note: '' }, 'mom');
+    await repo.logChore({ choreId, memberId: 'kid', doneOn: day, note: '' }, 'kid');
+    await expect(repo.setChoreArchived(choreId, true, 'kid')).rejects.toMatchObject({ code: 'invalid' });
+    await repo.setChoreArchived(choreId, true, 'mom');
+    let s = await repo.getChores(WEEK);
+    expect(s.chores.find((c) => c.id === choreId)?.archived).toBe(true);
+    expect(s.logs.filter((l) => l.choreId === choreId)).toHaveLength(1);
+    expect(s.totals.find((t) => t.memberId === 'kid')?.unpaidCents).toBe(1000);
+    await repo.setChoreArchived(choreId, false, 'mom');
+    s = await repo.getChores(WEEK);
+    expect(s.chores.find((c) => c.id === choreId)?.archived).toBe(false);
+  });
+
   it('refuses $0 chores', async () => {
     await expect(repo.addChore({ name: 'Free', priceCents: 0, note: '' }, 'mom')).rejects.toMatchObject({ code: 'invalid' });
     await expect(repo.addChore({ name: 'Cheap', priceCents: 99, note: '' }, 'mom')).rejects.toMatchObject({ code: 'invalid' });

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Card, CardPay } from '../data/types';
 import type { AppState, CardState } from '../repo/types';
 import {
+  handOf,
   isInPlay,
   ownershipLedger,
   potentialAllowance,
@@ -128,6 +129,24 @@ describe('potentialAllowance', () => {
     const a2 = potentialAllowance(cards, s2);
     expect(a2.byKid.k.total).toBe(0);
     expect(a2.heldByAdults.map((l) => l.card.id)).toEqual(['dishes']);
+  });
+});
+
+describe('deleted cards', () => {
+  it('drop out of workload, hands, allowance and unicorn holdings', () => {
+    const del = (c: CardState): CardState => ({ ...c, deletedAt: '2026-12-12T00:00:00Z', deletedBy: 'a' });
+    const s = state({
+      cardStates: {
+        dishes: del(cs('dishes', 'k')),
+        mowing: cs('mowing', 'k'),
+        painting: del(cs('painting', 'a')),
+      },
+    });
+    expect(ownershipLedger(cards, s).total).toBe(6);
+    expect(ownershipLedger(cards, s).byMember.k).toBe(2);
+    expect(handOf(cards, s, 'k').map((c) => c.id)).toEqual(['mowing']);
+    expect(potentialAllowance(cards, s).byKid.k.lines.map((l) => l.card.id)).toEqual(['mowing']);
+    expect(unicornHoldings(cards, s).a).toEqual([]);
   });
 });
 

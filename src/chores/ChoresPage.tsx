@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { useApp } from '../app/session';
 import { Avatar, Empty, Section } from '../components/bits';
+import { SwipeRow } from '../components/SwipeRow';
 import { RepoError, type Member } from '../repo/types';
 import { choresRepoFor } from './createChoresRepo';
 import { todayIso, weekRange } from './earnings';
@@ -56,19 +57,19 @@ function useChores(chores: ChoresRepo) {
 }
 
 interface UndoInfo {
-  logId: string;
   text: string;
+  run: () => Promise<unknown>;
 }
 
 export function ChoresPage() {
-  const { repo, me, state, memberById } = useApp();
+  const { repo, me, state, memberById, familyFeatures } = useApp();
   const chores = useMemo(() => choresRepoFor(repo), [repo]);
   const { data, unavailable, error, reload } = useChores(chores);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
   const [undo, setUndo] = useState<UndoInfo | null>(null);
   const undoTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const [showArchived, setShowArchived] = useState(false);
+  const [showDeleted, setShowDeleted] = useState(false);
   const [adding, setAdding] = useState(false);
   const isParent = me.role === 'parent';
 
@@ -105,17 +106,30 @@ export function ChoresPage() {
     const id = await act(() => chores.logChore({ choreId: chore.id, memberId, doneOn, note }, me.id));
     if (!id) return false;
     const who = memberId === me.id ? 'you' : (memberById[memberId]?.name ?? 'them');
-    setUndo({ logId: id, text: `Logged ${chore.name} for ${who} (+${fmtCents(chore.priceCents)})` });
+    offerUndo(`Logged ${chore.name} for ${who} (+${fmtCents(chore.priceCents)})`, () => chores.deleteChoreLog(id, me.id));
+    return true;
+  }
+
+  function offerUndo(text: string, run: () => Promise<unknown>) {
+    setUndo({ text, run });
     if (undoTimer.current) clearTimeout(undoTimer.current);
     undoTimer.current = setTimeout(() => setUndo(null), 7000);
-    return true;
   }
 
   async function undoLast() {
     if (!undo) return;
-    const logId = undo.logId;
+    const { run } = undo;
     setUndo(null);
-    await act(() => chores.deleteChoreLog(logId, me.id), 'Undone');
+    await act(run, 'Undone');
+  }
+
+  /** "Delete" a chore = archive it (parents only): off the list, history kept, restorable. */
+  async function deleteChore(chore: Chore) {
+    const ok = await act(async () => {
+      await chores.setChoreArchived(chore.id, true, me.id);
+      return true;
+    });
+    if (ok) offerUndo(`${chore.name} deleted`, () => chores.setChoreArchived(chore.id, false, me.id));
   }
 
   if (unavailable) {
@@ -130,7 +144,9 @@ export function ChoresPage() {
     );
   }
 
-  const visibleChores = (data?.chores ?? []).filter((c) => showArchived || !c.archived);
+  const visibleChores = (data?.chores ?? []).filter((c) => !c.archived);
+  const deletedChores = (data?.chores ?? []).filter((c) => c.archived);
+  const canDelete = isParent;
   const choreById = Object.fromEntries((data?.chores ?? []).map((c) => [c.id, c]));
   const totalsById = Object.fromEntries((data?.totals ?? []).map((t) => [t.memberId, t]));
   const earners = state.members.filter((m) => kidRole(m) || (totalsById[m.id]?.logCount ?? 0) > 0);
@@ -187,33 +203,57 @@ export function ChoresPage() {
                 }
               />
             )}
-            {isParent && (
-              <label className="mb-1 flex items-center justify-end gap-1.5 text-xs text-muted">
-                <input type="checkbox" checked={showArchived} onChange={(e) => setShowArchived(e.target.checked)} />
-                Show archived
-              </label>
-            )}
             {visibleChores.length === 0 ? (
               <Empty>No chores yet. Add one below.</Empty>
             ) : (
               <ul className="divide-y divide-line">
                 {visibleChores.map((c) => (
-                  <ChoreRow
-                    key={c.id}
-                    chore={c}
-                    busy={busy}
-                    isParent={isParent}
-                    onLog={(memberId, doneOn, note) => logIt(c, memberId, doneOn, note)}
-                    onSave={(input) => act(() => chores.updateChore(c.id, input, me.id), 'Chore saved').then((r) => r !== undefined)}
-                    onArchive={(archived) => act(() => chores.setChoreArchived(c.id, archived, me.id), archived ? 'Archived' : 'Back on the list')}
-                  />
+                  <li key={c.id}>
+                    <SwipeRow enabled={canDelete && familyFeatures} actionLabel="Delete" onAction={() => void deleteChore(c)}>
+                      <ChoreRow
+                        chore={c}
+                        busy={busy}
+                        isParent={isParent}
+                        onLog={(memberId, doneOn, note) => logIt(c, memberId, doneOn, note)}
+                        onSave={(input) => act(() => chores.updateChore(c.id, input, me.id), 'Chore saved').then((r) => r !== undefined)}
+                        onDelete={canDelete ? () => void deleteChore(c) : undefined}
+                      />
+                    </SwipeRow>
+                  </li>
                 ))}
               </ul>
             )}
             <p className="mt-2 text-xs text-muted">
-              Anyone can add a chore. Only parents can change a name or price, archive a chore, or mark a balance paid. Archived chores
-              stay in the history.
+              Anyone can add a chore. Only parents can change a name or price, delete a chore, or mark a balance paid. Deleted chores
+              stay in the history and can be restored.
             </p>
+            {isParent && (
+              <div className="mt-3 border-t border-line pt-3">
+                <button className="btn-ghost px-2 text-sm" onClick={() => setShowDeleted((v) => !v)} aria-expanded={showDeleted}>
+                  {showDeleted ? 'Hide deleted chores' : `Deleted chores (${deletedChores.length})`}
+                </button>
+                {showDeleted &&
+                  (deletedChores.length === 0 ? (
+                    <p className="px-2 py-2 text-sm text-muted">Nothing deleted.</p>
+                  ) : (
+                    <ul className="mt-1 divide-y divide-line" aria-label="Deleted chores">
+                      {deletedChores.map((c) => (
+                        <li key={c.id} className="flex items-center gap-3 py-2">
+                          <span className="min-w-0 flex-1 truncate text-sm font-medium">{c.name}</span>
+                          <span className="text-sm text-muted">{fmtCents(c.priceCents)}</span>
+                          <button
+                            className="btn-secondary px-3 py-1"
+                            disabled={busy}
+                            onClick={() => act(() => chores.setChoreArchived(c.id, false, me.id), `${c.name} restored`)}
+                          >
+                            Restore
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  ))}
+              </div>
+            )}
           </Section>
 
           <History data={data} choreById={choreById} busy={busy} onDelete={(id) => act(() => chores.deleteChoreLog(id, me.id), 'Entry deleted')} />
@@ -322,14 +362,15 @@ function ChoreRow({
   isParent,
   onLog,
   onSave,
-  onArchive,
+  onDelete,
 }: {
   chore: Chore;
   busy: boolean;
   isParent: boolean;
   onLog: (memberId: string, doneOn: string, note: string) => Promise<boolean>;
   onSave: (input: { name: string; priceCents: number; note: string }) => Promise<boolean>;
-  onArchive: (archived: boolean) => Promise<unknown>;
+  /** Parents only (archives the chore). */
+  onDelete?: () => void;
 }) {
   const { me, state } = useApp();
   const [more, setMore] = useState(false);
@@ -340,7 +381,7 @@ function ChoreRow({
 
   if (editing) {
     return (
-      <li className="py-3">
+      <div className="bg-paper py-3">
         <ChoreForm
           initial={{ name: chore.name, price: (chore.priceCents / 100).toString(), note: chore.note }}
           submitLabel="Save"
@@ -350,12 +391,12 @@ function ChoreRow({
             if (await onSave(input)) setEditing(false);
           }}
         />
-      </li>
+      </div>
     );
   }
 
   return (
-    <li className={`py-3 ${chore.archived ? 'opacity-60' : ''}`}>
+    <div className="bg-paper py-3">
       <div className="flex items-center gap-3">
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-x-2">
@@ -382,13 +423,15 @@ function ChoreRow({
             <button className="font-semibold text-muted hover:text-ink" onClick={() => setEditing(true)} aria-label={`Edit ${chore.name}`}>
               Edit
             </button>
-            <button
-              className="font-semibold text-muted hover:text-ink"
-              onClick={() => onArchive(!chore.archived)}
-              aria-label={`${chore.archived ? 'Unarchive' : 'Archive'} ${chore.name}`}
-            >
-              {chore.archived ? 'Unarchive' : 'Archive'}
-            </button>
+            {onDelete && (
+              <button
+                className="font-semibold text-muted hover:text-rose-700 focus-visible:text-rose-700"
+                onClick={onDelete}
+                aria-label={`Delete ${chore.name}`}
+              >
+                Delete
+              </button>
+            )}
           </>
         )}
       </div>
@@ -428,7 +471,7 @@ function ChoreRow({
           </button>
         </form>
       )}
-    </li>
+    </div>
   );
 }
 

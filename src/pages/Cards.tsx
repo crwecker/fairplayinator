@@ -1,9 +1,14 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { useApp } from '../app/session';
 import { cards } from '../data/cards';
 import type { SuitId } from '../data/types';
-import { isInPlay } from '../domain/accounting';
+import { isDeletedCard, isInPlay } from '../domain/accounting';
+import type { Card } from '../data/types';
+import { fmtDate } from '../domain/format';
+import { SwipeRow } from '../components/SwipeRow';
+import { ConfirmDelete } from '../components/ConfirmDelete';
+import { Avatar } from '../components/bits';
 import { canOwn } from '../domain/age';
 import { effectivePay } from '../domain/pay';
 import { prefCardIds } from '../domain/prefs';
@@ -13,7 +18,9 @@ import { Empty } from '../components/bits';
 import { Icon } from '../components/Icon';
 
 export function CardsPage() {
-  const { state, me, memberById, familyFeatures } = useApp();
+  const { state, me, memberById, familyFeatures, run, notify } = useApp();
+  const [confirming, setConfirming] = useState<Card | null>(null);
+
   const [params, setParams] = useSearchParams();
   const q = params.get('q') ?? '';
   const suit = (params.get('suit') ?? '') as SuitId | '';
@@ -26,6 +33,20 @@ export function CardsPage() {
   const expected = params.get('expected') === '1';
   const favOnly = familyFeatures && params.get('fav') === '1';
   const showHidden = params.get('hidden') === '1';
+  const showDeleted = familyFeatures && params.get('deleted') === '1';
+  const deletedCards = cards.filter((c) => isDeletedCard(state.cardStates[c.id]));
+
+  async function deleteCard(card: Card) {
+    setConfirming(null);
+    const ok = await run((r) => r.deleteCard(card.id, me.id));
+    if (ok) notify(`${card.name} deleted`, { label: 'Undo', run: () => void run((r) => r.restoreCard(card.id, me.id), `${card.name} restored`) });
+  }
+
+  /** Owned cards ask first: deleting affects everyone. */
+  function requestDelete(card: Card) {
+    if (state.cardStates[card.id]?.ownerId) setConfirming(card);
+    else void deleteCard(card);
+  }
   const favorites = useMemo(() => prefCardIds(state, me.id, 'favorite'), [state, me.id]);
   const hiddenIds = useMemo(() => (familyFeatures ? prefCardIds(state, me.id, 'hidden') : new Set<string>()), [state, me.id, familyFeatures]);
 
@@ -40,6 +61,7 @@ export function CardsPage() {
     const needle = q.trim().toLowerCase();
     return cards.filter((c) => {
       const cs = state.cardStates[c.id];
+      if (isDeletedCard(cs)) return false;
       if (suit && c.suit !== suit) return false;
       if (owner === 'unowned' && cs?.ownerId) return false;
       if (owner && owner !== 'unowned' && cs?.ownerId !== owner) return false;
@@ -128,11 +150,78 @@ export function CardsPage() {
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {visible.map((c) => {
             const ownerId = state.cardStates[c.id]?.ownerId;
-            return <CardTile key={c.id} card={c} state={state} owner={ownerId ? (memberById[ownerId] ?? null) : null} />;
+            return (
+              <SwipeRow key={c.id} enabled={familyFeatures} actionLabel="Delete" onAction={() => requestDelete(c)} className="flex rounded-2xl">
+                <CardTile
+                  card={c}
+                  state={state}
+                  owner={ownerId ? (memberById[ownerId] ?? null) : null}
+                  onDelete={familyFeatures ? () => requestDelete(c) : undefined}
+                />
+              </SwipeRow>
+            );
           })}
         </div>
       )}
+
+      {familyFeatures && (
+        <div className="text-center">
+          <button className="btn-ghost text-sm" onClick={() => set('deleted', showDeleted ? null : '1')} aria-expanded={showDeleted}>
+            {showDeleted ? 'Hide deleted cards' : `Deleted cards (${deletedCards.length})`}
+          </button>
+        </div>
+      )}
+      {showDeleted && <DeletedCards list={deletedCards} />}
+
+      {confirming && (
+        <ConfirmDelete
+          text={`${confirming.name} is owned by ${memberById[state.cardStates[confirming.id]?.ownerId ?? '']?.name ?? 'someone'}. Delete it for everyone?`}
+          onCancel={() => setConfirming(null)}
+          onConfirm={() => deleteCard(confirming)}
+        />
+      )}
     </div>
+  );
+}
+
+function DeletedCards({ list }: { list: Card[] }) {
+  const { state, me, memberById, run } = useApp();
+  return (
+    <section className="card-surface p-4" aria-label="Deleted cards">
+      <h2 className="h-section mb-1">Deleted cards</h2>
+      <p className="mb-3 text-sm text-muted">Deleted for the whole family. Restoring brings back the owner and everything else.</p>
+      {list.length === 0 ? (
+        <Empty>Nothing deleted.</Empty>
+      ) : (
+        <ul className="divide-y divide-line">
+          {list.map((c) => {
+            const cs = state.cardStates[c.id];
+            const by = cs?.deletedBy ? memberById[cs.deletedBy] : null;
+            const owner = cs?.ownerId ? memberById[cs.ownerId] : null;
+            return (
+              <li key={c.id} className="flex items-center gap-3 py-2.5">
+                <div className="min-w-0 flex-1">
+                  <div className="font-semibold">{c.name}</div>
+                  <div className="flex flex-wrap items-center gap-1 text-xs text-muted">
+                    Deleted{by ? ` by ${by.name}` : ''}
+                    {cs?.deletedAt ? ` on ${fmtDate(cs.deletedAt)}` : ''}
+                    {owner && (
+                      <>
+                        {' '}
+                        · owner <Avatar member={owner} size={14} /> {owner.name}
+                      </>
+                    )}
+                  </div>
+                </div>
+                <button className="btn-secondary px-3 py-1.5" onClick={() => run((r) => r.restoreCard(c.id, me.id), `${c.name} restored`)}>
+                  Restore
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </section>
   );
 }
 

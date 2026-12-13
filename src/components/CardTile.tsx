@@ -10,12 +10,26 @@ import { isInPlay } from '../domain/accounting';
 import { prefOf } from '../domain/prefs';
 import { MemberChip, SuitBadge } from './bits';
 import { PrefButtons } from './PrefButtons';
+import { Icon } from './Icon';
 
 /**
  * A card in a grid. The whole tile opens the card (a stretched link); the favorite/hide
  * buttons sit above the link so tapping them never navigates.
  */
-export function CardTile({ card, state, owner, compact = false }: { card: Card; state: AppState; owner: Member | null; compact?: boolean }) {
+export function CardTile({
+  card,
+  state,
+  owner,
+  compact = false,
+  onDelete,
+}: {
+  card: Card;
+  state: AppState;
+  owner: Member | null;
+  compact?: boolean;
+  /** Shows a hover/focus Delete button (pointer devices; phones swipe instead). */
+  onDelete?: () => void;
+}) {
   const { me, run, familyFeatures } = useApp();
   const suit = SUIT_BY_ID[card.suit];
   const inPlay = isInPlay(card, state.cardStates[card.id]);
@@ -66,6 +80,21 @@ export function CardTile({ card, state, owner, compact = false }: { card: Card; 
             </button>
           )}
           <PrefButtons card={card} />
+          {onDelete && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                onDelete();
+              }}
+              aria-label={`Delete ${card.name}`}
+              title="Delete card"
+              className="relative z-10 hidden h-8 w-8 items-center justify-center rounded-full text-stone-400 opacity-0 transition group-hover:opacity-100 hover:bg-rose-50 hover:text-rose-700 focus-visible:opacity-100 [@media(hover:hover)]:inline-flex"
+            >
+              <Icon name="trash" className="h-[18px] w-[18px]" />
+            </button>
+          )}
         </span>
       </div>
     </div>

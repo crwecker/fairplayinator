@@ -15,9 +15,14 @@ export function isInPlay(card: Card, state?: Pick<CardState, 'inPlay'> | null): 
   return card.suit !== 'wild';
 }
 
+/** Soft-deleted for this family (0004): hidden everywhere and never counted. */
+export function isDeletedCard(state?: Pick<CardState, 'deletedAt'> | null): boolean {
+  return !!state?.deletedAt;
+}
+
 /** Cards that count toward workload totals. */
-export function countsAsWork(card: Card, state?: Pick<CardState, 'inPlay'> | null): boolean {
-  return card.suit !== 'unicorn' && !card.expected && isInPlay(card, state);
+export function countsAsWork(card: Card, state?: Pick<CardState, 'inPlay' | 'deletedAt'> | null): boolean {
+  return card.suit !== 'unicorn' && !card.expected && !isDeletedCard(state) && isInPlay(card, state);
 }
 
 /** Cards that can be dealt to one owner (expected cards belong to everyone). */
@@ -60,7 +65,7 @@ export function sharePercent(part: number, total: number): number {
 
 /** Cards a member owns (any suit, in play or not), for "your hand". */
 export function handOf(cards: Card[], state: AppState, memberId: string): Card[] {
-  return cards.filter((c) => state.cardStates[c.id]?.ownerId === memberId);
+  return cards.filter((c) => state.cardStates[c.id]?.ownerId === memberId && !isDeletedCard(state.cardStates[c.id]));
 }
 
 /** Weekly workload hours of a set of cards, counting only workload cards. */
@@ -94,7 +99,7 @@ export function potentialAllowance(cards: Card[], state: AppState): Allowance {
   for (const m of state.members) if (isKid(m)) out.byKid[m.id] = { total: 0, lines: [] };
   for (const card of cards) {
     const cs = state.cardStates[card.id];
-    if (!cs?.ownerId || !isInPlay(card, cs)) continue;
+    if (!cs?.ownerId || !isInPlay(card, cs) || isDeletedCard(cs)) continue;
     const { weekly } = effectivePay(card, cs);
     if (weekly <= 0) continue;
     const owner = byId[cs.ownerId];
@@ -117,8 +122,8 @@ export function unicornHoldings(cards: Card[], state: AppState): Record<string, 
   for (const m of state.members) out[m.id] = [];
   for (const c of cards) {
     if (c.suit !== 'unicorn') continue;
-    const owner = state.cardStates[c.id]?.ownerId;
-    if (owner && out[owner]) out[owner].push(c);
+    const cs = state.cardStates[c.id];
+    if (cs?.ownerId && out[cs.ownerId] && !isDeletedCard(cs)) out[cs.ownerId].push(c);
   }
   return out;
 }

@@ -45,6 +45,8 @@ export interface Toast {
   id: number;
   kind: 'error' | 'ok';
   text: string;
+  /** Optional action button, e.g. Undo. */
+  action?: { label: string; run: () => void };
 }
 
 export interface LoadError {
@@ -83,6 +85,8 @@ interface SessionValue {
   run(fn: (repo: Repo) => Promise<unknown>, okText?: string): Promise<boolean>;
   toasts: Toast[];
   dismissToast(id: number): void;
+  /** Show a message, optionally with an action button (e.g. Undo). */
+  notify(text: string, action?: Toast['action']): void;
 }
 
 const Ctx = createContext<SessionValue | null>(null);
@@ -96,10 +100,10 @@ export function SessionProvider({ repo, children }: { repo: Repo; children: Reac
   const [loadAttempt, setLoadAttempt] = useState(0);
   const toastId = useRef(0);
 
-  const pushToast = useCallback((kind: Toast['kind'], text: string) => {
+  const pushToast = useCallback((kind: Toast['kind'], text: string, action?: Toast['action']) => {
     const id = ++toastId.current;
-    setToasts((t) => [...t, { id, kind, text }]);
-    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), kind === 'error' ? 6000 : 2500);
+    setToasts((t) => [...t, { id, kind, text, action }]);
+    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), action ? 7000 : kind === 'error' ? 6000 : 2500);
   }, []);
 
   const update = useCallback((next: StoredSession) => {
@@ -330,6 +334,9 @@ export function SessionProvider({ repo, children }: { repo: Repo; children: Reac
       }
     },
     toasts,
+    notify(text, action) {
+      pushToast('ok', text, action);
+    },
     dismissToast(id) {
       setToasts((t) => t.filter((x) => x.id !== id));
     },

@@ -1,7 +1,7 @@
 import { Link } from 'react-router';
 import { useApp } from '../app/session';
 import { cards } from '../data/cards';
-import { handOf, isKid, potentialAllowance, sumHours } from '../domain/accounting';
+import { handOf, isDeletedCard, isKid, potentialAllowance, sumHours } from '../domain/accounting';
 import { prefCardIds } from '../domain/prefs';
 import { fmtDate, fmtHours, fmtMoney } from '../domain/format';
 import { CardTile } from '../components/CardTile';
@@ -18,7 +18,7 @@ const SHORTCUTS: { to: string; label: string; hint: string; icon: IconName }[] =
 export function HomePage() {
   const { state, me, memberById, familyFeatures } = useApp();
   const favIds = prefCardIds(state, me.id, 'favorite');
-  const favorites = cards.filter((c) => favIds.has(c.id));
+  const favorites = cards.filter((c) => favIds.has(c.id) && !isDeletedCard(state.cardStates[c.id]));
   const hand = handOf(cards, state, me.id);
   const hours = sumHours(hand, state);
   const kid = isKid(me);

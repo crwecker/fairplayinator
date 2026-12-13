@@ -3,7 +3,7 @@ import { Link, useParams } from 'react-router';
 import { useApp } from '../app/session';
 import { cardsById } from '../data/cards';
 import type { Card } from '../data/types';
-import { isInPlay } from '../domain/accounting';
+import { isDeletedCard, isInPlay } from '../domain/accounting';
 import { ageFit, ageOf, isKidRole } from '../domain/age';
 import { FREQUENCY_LABEL, fmtDate, fmtDateTime, fmtHours, fmtMoney } from '../domain/format';
 import { effectivePay, payLabel } from '../domain/pay';
@@ -40,12 +40,27 @@ function CardDetail({ card }: { card: Card }) {
   const events = state.events.filter((e) => e.cardId === card.id);
   const isWild = card.suit === 'wild';
   const pay = effectivePay(card, cs);
+  const deleted = isDeletedCard(cs);
+  const deletedBy = cs?.deletedBy ? memberById[cs.deletedBy] : null;
 
   return (
     <div className="space-y-5">
       <Link to="/cards" className="text-sm font-semibold text-muted hover:text-ink">
         &lsaquo; All cards
       </Link>
+
+      {deleted && (
+        <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-900">
+          <span>
+            <strong>Deleted</strong>
+            {deletedBy ? ` by ${deletedBy.name}` : ''}
+            {cs?.deletedAt ? ` on ${fmtDate(cs.deletedAt)}` : ''}. It&apos;s hidden for the whole family and doesn&apos;t count anywhere.
+          </span>
+          <button className="btn-secondary ml-auto px-3 py-1.5" onClick={() => run((r) => r.restoreCard(card.id, me.id), `${card.name} restored`)}>
+            Restore
+          </button>
+        </div>
+      )}
 
       <header className="card-surface relative overflow-hidden p-5 sm:p-6">
         <div className="absolute inset-x-0 top-0 h-1.5" style={{ background: suit.color }} aria-hidden />
@@ -79,7 +94,7 @@ function CardDetail({ card }: { card: Card }) {
           </p>
         )}
 
-        {card.expected ? (
+        {deleted ? null : card.expected ? (
           <p className="mt-5 rounded-xl bg-sky-50 px-4 py-3 text-sm text-sky-950">
             <strong>Expected of everyone.</strong> This is a personal responsibility: each person owns their own version of it,
             so it isn&apos;t dealt to one owner, isn&apos;t paid, and doesn&apos;t count in workload totals.
@@ -114,7 +129,7 @@ function CardDetail({ card }: { card: Card }) {
           </div>
         </div>
         )}
-        {dealOpen && !card.expected && (
+        {dealOpen && !card.expected && !deleted && (
           <div className="mt-3 rounded-xl bg-cream p-3">
             <p className="mb-2 text-sm font-semibold">Deal the whole card (all of CPE) to:</p>
             <div className="flex flex-wrap gap-2">

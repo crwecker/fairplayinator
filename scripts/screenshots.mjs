@@ -1,3 +1,4 @@
+/* global document, window, PointerEvent */
 // Capture desktop (1440x900) and phone (390x844, full page) screenshots of the app in
 // MOCK MODE into docs/screenshots/. Usage: npm run build && npm run screenshots
 // Starts `vite preview` itself (with Supabase env vars stripped), logs in with the demo
@@ -106,6 +107,16 @@ function seedDemo() {
     createdBy: bySlot.p2,
     createdAt: iso(3),
   });
+  // Two cards deleted for the family (restorable from "Deleted cards").
+  for (const [cardId, ago] of [['storage-and-organizing', 4], ['home-goods', 2]]) {
+    s.cardStates[cardId] = {
+      ...(s.cardStates[cardId] ?? { cardId, ownerId: null, ownedSince: null, inPlay: null, agreedMsc: '', notes: '', payCents: null }),
+      deletedAt: iso(ago),
+      deletedBy: bySlot.p1,
+      updatedAt: iso(ago),
+      updatedBy: bySlot.p1,
+    };
+  }
   // Riley (the person the screenshots sign in as) has a few favorites and one hidden card.
   s.prefs = [
     { memberId: bySlot.p2, cardId: 'weeknight-dinners', kind: 'favorite' },
@@ -174,6 +185,35 @@ async function main() {
         await page.waitForTimeout(150);
         await page.screenshot({ path: `${OUT}/${pageName}-${name}.png`, fullPage });
         console.log(`captured ${pageName}-${name}.png`);
+      }
+      if (name === 'phone') {
+        // Swipe the first card left to reveal Delete (synthetic touch pointer events).
+        await page.goto(`${BASE}#/cards`);
+        await page.reload();
+        const link = page.getByRole('link', { name: 'Dishes', exact: true });
+        await link.waitFor();
+        const box = await link.boundingBox();
+        await page.evaluate(({ x, y }) => {
+          const target = document.elementFromPoint(x, y);
+          const fire = (type, cx) =>
+            target.dispatchEvent(new PointerEvent(type, { pointerId: 3, pointerType: 'touch', clientX: cx, clientY: y, bubbles: true, isPrimary: true }));
+          fire('pointerdown', x);
+          for (let i = 1; i <= 6; i++) fire('pointermove', x - 20 * i);
+          fire('pointerup', x - 120);
+        }, { x: box.x + 40, y: box.y + box.height / 2 });
+        await page.waitForTimeout(400);
+        await page.screenshot({ path: `${OUT}/cards-swipe-phone.png` });
+        console.log('captured cards-swipe-phone.png');
+      } else {
+        await page.goto(`${BASE}#/cards?deleted=1`);
+        await page.reload();
+        const region = page.getByRole('region', { name: 'Deleted cards' });
+        await region.waitFor();
+        await region.scrollIntoViewIfNeeded();
+        await page.evaluate(() => window.scrollBy(0, 200));
+        await page.waitForTimeout(200);
+        await page.screenshot({ path: `${OUT}/deleted-cards-desktop.png` });
+        console.log('captured deleted-cards-desktop.png');
       }
       await context.close();
     }
