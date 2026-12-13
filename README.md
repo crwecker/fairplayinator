@@ -34,12 +34,13 @@ Requires Node 24.
 
 ```sh
 npm install
-npm run dev        # http://localhost:5173, passcode "demo"
+npm run dev        # http://localhost:5173, family "Demo", passphrase "demo passphrase"
 ```
 
 With `VITE_SUPABASE_URL` unset the app runs in **mock mode**: data lives in this browser's
-localStorage, the passcode is `demo`, and a banner says so. Mock mode is seeded from
-`family.example.json` (a made-up household) and the starter chores. To try your own
+localStorage, and a banner says so. Sign in to the family `Demo` with the passphrase
+`demo passphrase`, or start a new family (it stays in this browser). The demo family is seeded
+from `family.example.json` (a made-up household) and the starter chores. To try your own
 roster locally, copy it to `family.local.json` (gitignored); it overrides the example in mock
 mode only. To reset the demo, clear the site's localStorage.
 
@@ -61,12 +62,15 @@ npm run build && npm run screenshots   # Playwright, writes docs/screenshots/*.p
 - **Deck** is static TypeScript in `src/data/cards/*.ts`. Card ids are stable database keys.
 - **Shared state** is in Supabase (free tier), called from the browser with the public anon key.
   Tables have Row Level Security on with no policies, so the anon key cannot touch them
-  directly. Every read and write goes through `SECURITY DEFINER` RPC functions (`fp_*`) that
-  first check the family passcode against a bcrypt hash. Wrong guesses are rate-limited per
-  network and globally (details in the setup guide). See
-  [`supabase/migrations/0001_init.sql`](supabase/migrations/0001_init.sql).
-- **Live updates**: after each change the client sends a data-free "changed" ping on a Supabase
-  Realtime broadcast channel; other open clients refetch. Clients also refetch on focus.
+  directly. Every read and write goes through `SECURITY DEFINER` RPC functions (`fp_*`).
+- **Many families, one database** (migration `0004_multi_family.sql`): a family signs in with
+  its name and passphrase (checked against a bcrypt hash) and gets an opaque session token;
+  every RPC takes that token and only ever touches that family's rows. Anyone can start a new
+  family from the sign-in screen (rate limited). Wrong guesses are rate-limited per family
+  name and network (details in the setup guide). Before 0004 the app used one shared family
+  passcode; it still supports that until 0004 is run.
+- **Live updates**: after each change the client sends a data-free "changed" ping on the
+  family's own (unguessable) Supabase Realtime broadcast channel; other open clients refetch. Clients also refetch on focus.
 - **One `Repo` interface** (`src/repo/types.ts`) with two implementations: `SupabaseRepo` (RPC)
   and `MockRepo` (localStorage). Validation rules live in `src/domain/validation.ts` and are
   mirrored in the SQL.
@@ -79,9 +83,10 @@ Setting up the real backend and deploying: [`docs/SUPABASE_SETUP.md`](docs/SUPAB
 
 ## Security and privacy
 
-- **The family passcode is the only protection.** Anyone who has it can read and change
-  everything. "Who are you?" after login is a convenience, not authentication. The passcode
-  is kept in the browser's localStorage on each device until someone signs out. Don't store
+- **The family passphrase is the only protection.** Anyone who has it (and the family name)
+  can read and change that family's data. "Who are you?" after sign-in is a convenience, not
+  authentication. Each device keeps a session token (not the passphrase) in localStorage
+  until someone signs out; sessions last 180 days. Don't store
   anything sensitive in card notes.
 - The anon key and project URL are public by design (they ship inside the static site).
 - The repository is public, so it contains **no real family names or ages**. The example roster

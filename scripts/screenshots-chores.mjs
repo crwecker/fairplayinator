@@ -30,8 +30,11 @@ async function waitForServer() {
 }
 
 function seedChores() {
-  const app = JSON.parse(localStorage.getItem('fairplayinator.mock.v1'));
-  const chores = JSON.parse(localStorage.getItem('fairplayinator.chores.mock.v1'));
+  const reg = JSON.parse(localStorage.getItem('fairplayinator.mock.families.v1'));
+  const familyId = reg.families.find((f) => f.name === 'Demo').id;
+  const app = JSON.parse(localStorage.getItem(`fairplayinator.mock.v1.${familyId}`));
+  const choresKey = `fairplayinator.chores.mock.v1.${familyId}`;
+  const chores = JSON.parse(localStorage.getItem(choresKey));
   const bySlot = Object.fromEntries(app.members.map((m) => [m.slot, m.id]));
   const byName = Object.fromEntries(chores.chores.map((c) => [c.name, c]));
   const now = new Date();
@@ -68,7 +71,7 @@ function seedChores() {
   chores.payouts = [
     { id: payoutId, memberId: bySlot.t1, amountCents: paidSum, paidBy: bySlot.p2, paidAt: new Date(`${day(7)}T19:00:00`).toISOString(), note: 'Cash' },
   ];
-  localStorage.setItem('fairplayinator.chores.mock.v1', JSON.stringify(chores));
+  localStorage.setItem(choresKey, JSON.stringify(chores));
 }
 
 async function main() {
@@ -84,7 +87,8 @@ async function main() {
       const page = await context.newPage();
       page.on('pageerror', (e) => console.error(`[${name}] page error:`, e.message));
       await page.goto(BASE);
-      await page.getByLabel('Family passcode').fill('demo');
+      await page.getByLabel('Family name').fill('Demo');
+      await page.getByLabel('Passphrase').fill('demo passphrase');
       await page.getByRole('button', { name: 'Come on in' }).click();
       await page.getByRole('button', { name: /Riley/ }).click();
       await page.goto(`${BASE}#/chores`);

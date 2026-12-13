@@ -1,12 +1,12 @@
 # Fairplayinator
 
 Family web app for the Fair Play household system. Static site (Vite + React 19 + TS strict +
-Tailwind v4, HashRouter) on GitHub Pages; shared state in Supabase via passcode-checked
+Tailwind v4, HashRouter) on GitHub Pages; shared state in Supabase via session-checked
 SECURITY DEFINER RPCs.
 
 ## Commands
 
-- `npm run dev`: mock mode (no Supabase env), passcode `demo`
+- `npm run dev`: mock mode (no Supabase env), family `Demo`, passphrase `demo passphrase`
 - `npm run lint`, `npm run typecheck`, `npm test` (vitest), `npm run build`
 - `npm run build && npm run screenshots`: Playwright captures into `docs/screenshots/`
 
@@ -35,7 +35,10 @@ SECURITY DEFINER RPCs.
 - **Privacy:** the repo is public. No real family names, ages or birth years anywhere in it.
   Use the made-up `family.example.json`; `family.local.json` is gitignored.
 - Never commit real Supabase values; they come from GitHub Actions variables at build time.
-- The passcode is the only access control. Don't add features that imply stronger security.
+- The family passphrase is the only access control. Don't add features that imply stronger security.
+- Multi-family (0004): every RPC takes `p_session` first and derives the family ONLY from it
+  (`fp__session`); every query filters `family_id = v_family`; member references are composite
+  FKs `(family_id, member)`. New migrations must keep that. 0001-0003 refuse to run after 0004.
 
 ## Chores
 

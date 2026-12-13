@@ -197,3 +197,51 @@ when the chore list is empty.
   from $1 to $500. "Mark paid" pays exactly the balance the parent saw; if it changed in the
   meantime the app asks them to check again.
 - Removing someone on the Family page keeps their chore history; it shows as "Someone".
+
+## Multi-family (migration 0004)
+
+`supabase/migrations/0004_multi_family.sql` turns the single shared passcode into separate
+families: each family signs in with its **family name and passphrase**, sees only its own
+data, and anyone can start a new family from the sign-in screen.
+
+1. Make sure `0002_card_pay.sql` and `0003_chores.sql` have been run (0004 refuses to run
+   otherwise). Order: 0001, 0002, 0003, then 0004.
+2. Deploy the new version of the site first (push to `main` and let the Pages workflow
+   finish). The new site still works with the old passcode until step 3; the old site stops
+   working after it.
+3. In **SQL Editor → New query**, paste `0004_multi_family.sql` and press **Run** once. It runs
+   in a transaction, so if anything fails nothing changes. It is safe to run again.
+4. Your existing data becomes one family called **Our family**, and its passphrase is your old
+   family passcode. Rename it to something your family will type (keep it short):
+
+   ```sql
+   update public.families set name = 'Your family name' where name = 'Our family';
+   ```
+
+5. **Everyone signs in again once**, with the family name and the old passcode as the
+   passphrase. Their "who are you?" choice is asked again too.
+
+After 0004:
+
+- **Never re-run 0001, 0002 or 0003**; they now stop with "This database is already
+  multi-family". New changes come as new numbered migrations.
+- Change a passphrase from the SQL editor (this signs every device out):
+
+  ```sql
+  select public.fp_admin_set_family_passphrase('Your family name', 'new passphrase here');
+  ```
+
+- **Locked out?** Wrong passphrases are counted per family name and network: 10 from one
+  network, or 50 from anywhere, in 15 minutes lock that family name for the rest of the 15
+  minutes. There is no lock across all families. To clear it early:
+
+  ```sql
+  delete from public.auth_attempt where family_key = lower(btrim('Your family name'));
+  ```
+
+- New families are rate limited (5 sign-ups an hour per network, 50 an hour overall). A new
+  family gets the starter chores and nothing else. The "That family name is taken" message
+  necessarily reveals that a name exists; the rate limit keeps that from being used to probe
+  names quickly.
+- Sessions are random tokens stored only as hashes and last 180 days; signing out deletes the
+  session. Each family has its own private realtime channel.

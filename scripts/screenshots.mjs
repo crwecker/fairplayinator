@@ -11,7 +11,8 @@ import { chromium } from 'playwright';
 const PORT = 4319;
 const BASE = `http://localhost:${PORT}/`;
 const OUT = 'docs/screenshots';
-const STORE = 'fairplayinator.mock.v1';
+const DEMO_FAMILY = 'Demo';
+const DEMO_PASSPHRASE = 'demo passphrase';
 
 const env = { ...process.env };
 delete env.VITE_SUPABASE_URL;
@@ -34,7 +35,10 @@ async function waitForServer() {
 }
 
 /** Deal cards (several paid ones to kids), agree some standards and log a check-in. */
-function seedDemo({ store }) {
+function seedDemo() {
+  // Mock mode keeps each family's state under its own key; find the demo family's.
+  const reg = JSON.parse(localStorage.getItem('fairplayinator.mock.families.v1'));
+  const store = `fairplayinator.mock.v1.${reg.families.find((f) => f.name === 'Demo').id}`;
   const s = JSON.parse(localStorage.getItem(store));
   const bySlot = Object.fromEntries(s.members.map((m) => [m.slot, m.id]));
   const now = Date.now();
@@ -130,14 +134,27 @@ async function main() {
       const page = await context.newPage();
       page.on('pageerror', (e) => console.error(`[${name}] page error:`, e.message));
       await page.goto(BASE);
-      await page.getByLabel('Family passcode').waitFor();
+      await page.getByLabel('Family name').waitFor();
       await page.screenshot({ path: `${OUT}/login-${name}.png`, fullPage });
 
-      await page.getByLabel('Family passcode').fill('demo');
+      // Start-a-family form, partly filled in.
+      await page.getByRole('button', { name: 'Start a new family' }).click();
+      await page.getByLabel('Family name').fill('The Hollow Oak House');
+      await page.getByLabel('Passphrase', { exact: true }).fill('pickle lantern orbit');
+      await page.getByLabel('Passphrase again').fill('pickle lantern orbit');
+      await page.getByLabel('Person 1 name').fill('Sam');
+      await page.getByLabel('Person 2 name').fill('Kit');
+      await page.getByLabel('Person 2 birth year').fill('2015');
+      await page.screenshot({ path: `${OUT}/start-family-${name}.png`, fullPage });
+      console.log(`captured start-family-${name}.png`);
+      await page.getByRole('button', { name: 'Back to sign in' }).click();
+
+      await page.getByLabel('Family name').fill(DEMO_FAMILY);
+      await page.getByLabel('Passphrase').fill(DEMO_PASSPHRASE);
       await page.getByRole('button', { name: 'Come on in' }).click();
       await page.getByRole('button', { name: /Riley/ }).click();
       await page.getByRole('heading', { name: 'Your hand' }).waitFor();
-      await page.evaluate(seedDemo, { store: STORE });
+      await page.evaluate(seedDemo);
 
       for (const [pageName, hash] of PAGES) {
         await page.goto(BASE + hash);
