@@ -58,8 +58,11 @@ const LOCKED_TEXT = 'Too many tries. Wait 15 minutes and try again.';
 
 interface SessionValue {
   repo: Repo;
-  /** null while probing the server. */
+  /** null while probing the server (or when the probe failed; see probeError). */
   mode: AuthMode | null;
+  /** Set when the server couldn't be reached to choose the sign-in mode. */
+  probeError: string | null;
+  retryProbe(): void;
   signedIn: boolean;
   familyName: string | null;
   /** Family-only features (favorites/hide, ...) need migration 0004; off in passcode mode. */
@@ -94,6 +97,8 @@ const Ctx = createContext<SessionValue | null>(null);
 export function SessionProvider({ repo, children }: { repo: Repo; children: ReactNode }) {
   const [session, setSession] = useState<StoredSession>(readSession);
   const [mode, setMode] = useState<AuthMode | null>(null);
+  const [probeError, setProbeError] = useState<string | null>(null);
+  const [probeAttempt, setProbeAttempt] = useState(0);
   const [state, setState] = useState<AppState | null>(null);
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [loadError, setLoadError] = useState<LoadError | null>(null);
@@ -130,14 +135,13 @@ export function SessionProvider({ repo, children }: { repo: Repo; children: Reac
         });
       })
       .catch((e) => {
-        if (!alive) return;
-        setMode('family');
-        pushToast('error', e instanceof Error ? `Can't reach the server: ${e.message}` : "Can't reach the server.");
+        // Don't guess the mode: stay undecided and let the person retry.
+        if (alive) setProbeError(e instanceof Error ? e.message : String(e));
       });
     return () => {
       alive = false;
     };
-  }, [repo, pushToast]);
+  }, [repo, probeAttempt]);
 
   const credential = credentialFor(mode, session);
   const authKey = credential ? (credential.kind === 'session' ? credential.token : credential.passcode) : null;
@@ -145,7 +149,7 @@ export function SessionProvider({ repo, children }: { repo: Repo; children: Reac
   useEffect(() => {
     repo.setCredential(credentialFor(mode, session));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [repo, mode, authKey]);
+  }, [repo, mode, authKey, session.channel]);
 
   // Only a rejected credential signs you out. 'locked' keeps it: the lock is temporary
   // and the passphrase may well be right.
@@ -165,13 +169,14 @@ export function SessionProvider({ repo, children }: { repo: Repo; children: Reac
   );
 
   // Keep the stored family name in step with the server (it can be renamed).
+  // Same for the realtime channel: it's rotated when the passphrase changes.
   const loadedState = useCallback((s: AppState) => {
     setState(s);
-    const name = s.family?.name;
-    if (name)
+    const fam = s.family;
+    if (fam)
       setSession((cur) => {
-        if (cur.familyName === name) return cur;
-        const next = { ...cur, familyName: name };
+        if (!cur.token || (cur.familyName === fam.name && cur.channel === fam.channel)) return cur;
+        const next = { ...cur, familyName: fam.name, channel: fam.channel };
         writeSession(next);
         return next;
       });
@@ -259,6 +264,11 @@ export function SessionProvider({ repo, children }: { repo: Repo; children: Reac
   const value: SessionValue = {
     repo,
     mode,
+    probeError: mode ? null : probeError,
+    retryProbe() {
+      setProbeError(null);
+      setProbeAttempt((n) => n + 1);
+    },
     signedIn: !!authKey,
     familyName: mode === 'family' ? session.familyName : null,
     familyFeatures: mode === 'family',

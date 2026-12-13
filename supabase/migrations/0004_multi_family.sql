@@ -10,6 +10,8 @@
 --     channel name). The existing data becomes ONE family named 'Our family' whose
 --     passphrase is the old family passcode. Rename it with:
 --       update public.families set name = 'New name' where name = 'Our family';
+--     Delete a family and everything in it (admin, SQL editor):
+--       delete from public.families where lower(btrim(name)) = lower(btrim('Name'));
 --   * Adds family_id (NOT NULL) to every table and makes keys per family. Every
 --     member reference is a composite FK (family_id, member) -> members(family_id, id),
 --     so rows can never point at another family's people. Chore logs point at
@@ -26,11 +28,14 @@
 --     (the app no longer uses them); the baseline tables stay, scoped per family.
 --
 -- Lockout: failures are keyed by the attempted family name (lowercased, trimmed)
--- and the client source (cf-connecting-ip, else x-real-ip; the last
--- x-forwarded-for entry or 'unknown' are untrusted). 10 failures per (name,
--- trusted source) or 50 per name across all sources in 15 minutes lock that name.
--- There is no global cap across families. Unknown names cost the same bcrypt work
--- and return the same generic error as a wrong passphrase.
+-- and the client source (cf-connecting-ip, else x-real-ip are trusted; the last
+-- x-forwarded-for entry or 'unknown' are not). A trusted source gets 10 failures
+-- per family name in 15 minutes. Untrusted sources share one bucket per name: after
+-- 50 untrusted failures in 15 minutes, untrusted callers get 'locked' for that name,
+-- but trusted callers never do, so nobody can lock a family out from elsewhere.
+-- There is no global cap across families. Every attempt does exactly one bcrypt
+-- (unknown names too) and returns the same generic error. A source stops adding
+-- failure rows past 30 in 15 minutes, so the table can't be flooded.
 --
 -- Postgres 14 compatible: removing a member nulls their references with a BEFORE
 -- DELETE trigger instead of ON DELETE SET NULL (col), which needs Postgres 15.
@@ -101,6 +106,7 @@ create table if not exists public.family_creation_attempt (
 create index if not exists family_creation_attempt_at_idx on public.family_creation_attempt (at);
 
 alter table public.auth_attempt add column if not exists family_key text;
+alter table public.auth_attempt add column if not exists trusted boolean not null default false;
 create index if not exists auth_attempt_family_key_at_idx on public.auth_attempt (family_key, at);
 
 create table if not exists public.card_pref (
@@ -134,7 +140,9 @@ declare
   v_family uuid;
 begin
   if not exists (select 1 from public.families) then
-    select s.passcode_hash into v_hash from public.app_secret s where s.id;
+    if to_regclass('public.app_secret') is not null then
+      execute 'select s.passcode_hash from public.app_secret s where s.id' into v_hash;
+    end if;
     if v_hash is not null then
       insert into public.families (name, passphrase_hash, realtime_channel)
       values ('Our family', v_hash, 'fp-' || pg_catalog.encode(extensions.gen_random_bytes(16), 'hex'));
@@ -163,6 +171,9 @@ begin
     update public.chore_payout   set family_id = v_family where family_id is null;
   end if;
 end $$;
+
+-- The old passcode hash now lives in families; don't keep a second copy around.
+drop table if exists public.app_secret;
 
 alter table public.members        alter column family_id set not null;
 alter table public.card_state     alter column family_id set not null;
@@ -484,6 +495,12 @@ security definer
 set search_path = ''
 as $$
 begin
+  -- Deleting a whole family cascades here; everything is going, so there's nothing
+  -- to keep (and the family row may already be gone).
+  if pg_catalog.pg_trigger_depth() > 1
+     or not exists (select 1 from public.families f where f.id = old.family_id) then
+    return old;
+  end if;
   update public.card_state set owner_id = null, owned_since = null
    where family_id = old.family_id and owner_id = old.id;
   update public.card_state set updated_by = null where family_id = old.family_id and updated_by = old.id;
@@ -530,41 +547,48 @@ security definer
 set search_path = ''
 as $$
 declare
-  v_key       text;
-  v_src       record;
-  v_name_fail integer;
-  v_src_fail  integer;
-  v_id        uuid;
-  v_hash      text;
+  v_key        text;
+  v_src        record;
+  v_src_fail   integer;
+  v_untrusted  integer;
+  v_src_rows   integer;
+  v_id         uuid;
+  v_hash       text;
+  v_try        text;
 begin
   v_key := lower(pg_catalog.btrim(coalesce(p_family, '')));
   select * into v_src from public.fp__client_source();
 
-  -- One check at a time so parallel guesses can't slip past the limits.
-  perform pg_catalog.pg_advisory_xact_lock(7239150412);
+  -- One check at a time per family name, so parallel guesses can't slip past the
+  -- limits (other families aren't held up).
+  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtext('fp-login:' || v_key));
   delete from public.auth_attempt where at < now() - interval '1 day';
 
-  select count(*), count(*) filter (where a.source = v_src.source)
-    into v_name_fail, v_src_fail
+  select count(*) filter (where a.source = v_src.source),
+         count(*) filter (where not a.trusted)
+    into v_src_fail, v_untrusted
     from public.auth_attempt a
    where a.family_key = v_key and a.at > now() - interval '15 minutes';
-  if v_name_fail >= 50 or (v_src.trusted and v_src_fail >= 10) then
+  if (v_src.trusted and v_src_fail >= 10) or (not v_src.trusted and v_untrusted >= 50) then
     return jsonb_build_object('ok', false, 'error', 'locked');
   end if;
 
   select f.id, f.passphrase_hash into v_id, v_hash
     from public.families f where lower(pg_catalog.btrim(f.name)) = v_key;
 
-  if v_id is not null and p_passphrase is not null
-     and extensions.crypt(p_passphrase, v_hash) = v_hash then
+  -- Exactly one bcrypt either way, so timing doesn't reveal unknown names.
+  v_try := extensions.crypt(coalesce(p_passphrase, ''), coalesce(v_hash, extensions.gen_salt('bf')));
+  if v_hash is not null and p_passphrase is not null and v_try = v_hash then
     return public.fp__issue_session(v_id);
   end if;
-  if v_id is null then
-    -- Same bcrypt work as a real check, so timing doesn't reveal unknown names.
-    perform extensions.crypt(coalesce(p_passphrase, ''), extensions.gen_salt('bf'));
-  end if;
 
-  insert into public.auth_attempt (source, family_key) values (v_src.source, v_key);
+  -- Record the failure, but stop adding rows for a source that is already flooding.
+  select count(*) into v_src_rows
+    from public.auth_attempt a
+   where a.source = v_src.source and a.at > now() - interval '15 minutes';
+  if v_src_rows < 30 then
+    insert into public.auth_attempt (source, family_key, trusted) values (v_src.source, v_key, v_src.trusted);
+  end if;
   return public.fp__unauthorized();
 end;
 $$;
@@ -606,7 +630,9 @@ begin
   if p_new is null or char_length(p_new) < 10 then
     return public.fp__invalid('Use at least 10 characters (a short phrase works well).');
   end if;
-  update public.families set passphrase_hash = extensions.crypt(p_new, extensions.gen_salt('bf'))
+  update public.families
+     set passphrase_hash = extensions.crypt(p_new, extensions.gen_salt('bf')),
+         realtime_channel = 'fp-' || pg_catalog.encode(extensions.gen_random_bytes(16), 'hex')
    where id = v_family;
   delete from public.family_session
    where family_id = v_family
@@ -632,7 +658,10 @@ begin
   if v_id is null then
     raise exception 'No family named %', p_family;
   end if;
-  update public.families set passphrase_hash = extensions.crypt(p_new, extensions.gen_salt('bf')) where id = v_id;
+  update public.families
+     set passphrase_hash = extensions.crypt(p_new, extensions.gen_salt('bf')),
+         realtime_channel = 'fp-' || pg_catalog.encode(extensions.gen_random_bytes(16), 'hex')
+   where id = v_id;
   delete from public.family_session where family_id = v_id;
 end;
 $$;
@@ -659,10 +688,12 @@ begin
   select * into v_src from public.fp__client_source();
   perform pg_catalog.pg_advisory_xact_lock(7239150413);
   delete from public.family_creation_attempt where at < now() - interval '1 day';
-  select count(*) filter (where a.source = v_src.source), count(*)
-    into v_mine, v_all
+  select count(*) into v_mine
     from public.family_creation_attempt a
-   where a.at > now() - interval '1 hour';
+   where a.source = v_src.source and a.at > now() - interval '1 hour';
+  -- The overall cap counts families actually created, so failed attempts from one
+  -- place can't block sign-ups for everyone.
+  select count(*) into v_all from public.families f where f.created_at > now() - interval '1 hour';
   if v_mine >= 5 or v_all >= 50 then
     return jsonb_build_object('ok', false, 'error', 'locked',
                               'message', 'Too many new families right now. Try again in an hour.');

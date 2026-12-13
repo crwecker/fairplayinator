@@ -11,14 +11,14 @@ const PALETTE = ['#2563eb', '#db2777', '#7c3aed', '#059669', '#0891b2', '#ea580c
 const isKid = (role: Role) => role === 'teen' || role === 'child';
 
 export function LoginPage() {
-  const { signedIn, state, loadError, mode } = useSession();
+  const { signedIn, state, loadError, mode, probeError } = useSession();
   const [starting, setStarting] = useState(false);
 
   let body;
   if (signedIn) {
     body = state ? <WhoStep /> : loadError ? <LoadFailed error={loadError} /> : <p className="text-center text-muted">Loading…</p>;
   } else if (mode === null) {
-    body = <p className="text-center text-muted">Loading…</p>;
+    body = probeError ? <ProbeFailed message={probeError} /> : <p className="text-center text-muted">Loading…</p>;
   } else if (mode === 'passcode') {
     body = <PasscodeStep />;
   } else {
@@ -272,6 +272,23 @@ function PasscodeStep() {
         Multi-family isn&apos;t enabled yet: run <code>supabase/migrations/0004_multi_family.sql</code>.
       </p>
     </form>
+  );
+}
+
+function ProbeFailed({ message }: { message: string }) {
+  const { retryProbe } = useSession();
+  return (
+    <div className="space-y-3 text-center">
+      <h2 className="h-section">Couldn&apos;t reach the server</h2>
+      <p className="text-sm text-muted">
+        Check your connection. If nobody has opened the app for a week or so, the free Supabase project may be paused: someone with
+        the Supabase login needs to open the dashboard and press Restore project.
+      </p>
+      <p className="rounded-lg bg-stone-100 px-2 py-1 text-xs break-words text-muted">{message}</p>
+      <button className="btn-primary w-full" onClick={retryProbe}>
+        Retry
+      </button>
+    </div>
   );
 }
 

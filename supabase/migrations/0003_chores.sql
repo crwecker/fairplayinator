@@ -21,6 +21,10 @@
 -- separate from fp_get_state so this file never conflicts with 0002.
 -- =============================================================================
 
+-- One transaction: if the guard below (or anything else) fails, nothing is applied,
+-- even in a psql session without ON_ERROR_STOP.
+begin;
+
 -- Guard: after 0004 (multi-family) this file must never run again; it would recreate
 -- the old single-family passcode functions.
 do $$
@@ -498,3 +502,5 @@ grant execute on function public.fp_set_chore_archived(text, uuid, boolean, uuid
 grant execute on function public.fp_log_chore(text, uuid, uuid, date, text, uuid)       to anon, authenticated;
 grant execute on function public.fp_delete_chore_log(text, uuid, uuid)                  to anon, authenticated;
 grant execute on function public.fp_mark_chores_paid(text, uuid, integer, text, uuid)   to anon, authenticated;
+
+commit;

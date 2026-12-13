@@ -14,6 +14,10 @@
 -- fp__check_passcode, results returned as jsonb, never raised on auth failure.
 -- =============================================================================
 
+-- One transaction: if the guard below (or anything else) fails, nothing is applied,
+-- even in a psql session without ON_ERROR_STOP.
+begin;
+
 -- Guard: after 0004 (multi-family) this file must never run again; it would recreate
 -- the old single-family passcode functions.
 do $$
@@ -181,3 +185,5 @@ revoke all on function public.fp_set_card_pay(text, text, integer, uuid) from pu
 revoke all on function public.fp_get_state(text)                         from public, anon, authenticated;
 grant execute on function public.fp_set_card_pay(text, text, integer, uuid) to anon, authenticated;
 grant execute on function public.fp_get_state(text)                         to anon, authenticated;
+
+commit;

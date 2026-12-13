@@ -212,7 +212,7 @@ data, and anyone can start a new family from the sign-in screen.
 3. In **SQL Editor → New query**, paste `0004_multi_family.sql` and press **Run** once. It runs
    in a transaction, so if anything fails nothing changes. It is safe to run again.
 4. Your existing data becomes one family called **Our family**, and its passphrase is your old
-   family passcode. Rename it to something your family will type (keep it short):
+   family passcode (the old `app_secret` table is removed once its hash is copied). Rename it to something your family will type (keep it short):
 
    ```sql
    update public.families set name = 'Your family name' where name = 'Our family';
@@ -231,17 +231,29 @@ After 0004:
   select public.fp_admin_set_family_passphrase('Your family name', 'new passphrase here');
   ```
 
-- **Locked out?** Wrong passphrases are counted per family name and network: 10 from one
-  network, or 50 from anywhere, in 15 minutes lock that family name for the rest of the 15
-  minutes. There is no lock across all families. To clear it early:
+- **Locked out?** Wrong passphrases are counted per family name. From a network Supabase can
+  identify (its `cf-connecting-ip` / `x-real-ip` headers), 10 wrong tries in 15 minutes lock
+  that family name **for that network only**. Requests without those headers share one
+  bucket per family name: after 50 such failures in 15 minutes they get "locked", but
+  identified networks are never locked by them, so nobody can lock your family out from
+  elsewhere. There is no lock across all families. Every attempt costs the same bcrypt work.
+  To clear a lock early:
 
   ```sql
   delete from public.auth_attempt where family_key = lower(btrim('Your family name'));
   ```
 
-- New families are rate limited (5 sign-ups an hour per network, 50 an hour overall). A new
+- New families are rate limited (5 sign-up attempts an hour per network, 50 families created
+  an hour overall). A new
   family gets the starter chores and nothing else. The "That family name is taken" message
   necessarily reveals that a name exists; the rate limit keeps that from being used to probe
   names quickly.
 - Sessions are random tokens stored only as hashes and last 180 days; signing out deletes the
-  session. Each family has its own private realtime channel.
+  session. Each family has its own private realtime channel, which changes whenever the
+  passphrase changes (open devices pick up the new one on their next refresh).
+- **Delete a family** and everything in it (people, cards, history, chores, sessions). This
+  can't be undone:
+
+  ```sql
+  delete from public.families where lower(btrim(name)) = lower(btrim('Family name'));
+  ```

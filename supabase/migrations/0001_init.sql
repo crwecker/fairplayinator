@@ -42,6 +42,10 @@
 -- The fp_get_state shape mirrors AppState in src/repo/types.ts.
 -- =============================================================================
 
+-- One transaction: if the guard below (or anything else) fails, nothing is applied,
+-- even in a psql session without ON_ERROR_STOP.
+begin;
+
 -- Guard: after 0004 (multi-family) this file must never run again; it would recreate
 -- the old single-family passcode functions.
 do $$
@@ -1015,3 +1019,5 @@ grant execute on function public.fp_seed_baselines(text, jsonb, uuid)           
 grant execute on function public.fp_add_check_in(text, date, uuid[], text, text, text, text, uuid) to anon, authenticated;
 grant execute on function public.fp_upsert_member(text, uuid, text, text, integer, text, text, uuid) to anon, authenticated;
 grant execute on function public.fp_delete_member(text, uuid, uuid)                         to anon, authenticated;
+
+commit;
