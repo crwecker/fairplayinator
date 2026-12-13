@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { MockRepo, MOCK_PASSCODE, emptyState, type KeyValueStore } from './mockRepo';
-import type { AppState } from './types';
+import { DEMO_FAMILY, DEMO_PASSPHRASE, MockRepo, emptyState, type KeyValueStore } from './mockRepo';
+import { MockChoresRepo, mockChoresKey } from '../chores/mockChoresRepo';
+import type { AppState, NewFamilyInput } from './types';
 
 function memStore(): KeyValueStore {
   const m = new Map<string, string>();
@@ -18,29 +19,129 @@ function seed(): AppState {
 
 let n = 0;
 let repo: MockRepo;
-beforeEach(() => {
-  n = 0;
-  repo = new MockRepo({ storage: memStore(), seed, newId: () => `id${++n}` });
-  repo.setPasscode(MOCK_PASSCODE);
+
+/** Sign a repo in to a family; returns the session token. */
+async function signIn(r: MockRepo, family = DEMO_FAMILY, pass = DEMO_PASSPHRASE): Promise<string> {
+  const res = await r.familyLogin(family, pass);
+  if (!res.ok) throw new Error(`login failed: ${res.error}`);
+  r.setCredential({ kind: 'session', token: res.session, channel: res.channel });
+  return res.session;
+}
+
+const newFamily = (name: string, extra: Partial<NewFamilyInput> = {}): NewFamilyInput => ({
+  name,
+  passphrase: 'a long passphrase',
+  members: [{ name: 'Pat', role: 'parent', birthYear: null, color: '#123456' }],
+  ...extra,
 });
 
-describe('MockRepo auth', () => {
-  it('verifies the demo passcode and rejects calls without it', async () => {
-    expect(await repo.verifyPasscode('demo')).toBe('ok');
-    expect(await repo.verifyPasscode('nope')).toBe('unauthorized');
-    repo.setPasscode('nope');
+beforeEach(async () => {
+  n = 0;
+  repo = new MockRepo({ storage: memStore(), seed, newId: () => `id${++n}` });
+  await signIn(repo);
+});
+
+describe('MockRepo family sign-in', () => {
+  it('signs in to the demo family (name is case- and space-insensitive)', async () => {
+    const r = new MockRepo({ storage: memStore(), seed });
+    expect(await r.authMode()).toBe('family');
+    await expect(r.getState()).rejects.toMatchObject({ code: 'unauthorized' });
+    await signIn(r, '  demo ', DEMO_PASSPHRASE);
+    const s = await r.getState();
+    expect(s.members.map((m) => m.id)).toEqual(['a', 'b']);
+    expect(s.family?.name).toBe(DEMO_FAMILY);
+  });
+
+  it('gives the same generic error for a wrong passphrase and an unknown family', async () => {
+    expect(await repo.familyLogin(DEMO_FAMILY, 'nope')).toEqual({ ok: false, error: 'unauthorized' });
+    expect(await repo.familyLogin('No such family', 'nope')).toEqual({ ok: false, error: 'unauthorized' });
+  });
+
+  it('locks a family name after 10 failures in 15 minutes, then recovers', async () => {
+    let t = Date.parse('2026-12-11T12:00:00Z');
+    const r = new MockRepo({ storage: memStore(), seed, now: () => new Date(t) });
+    for (let i = 0; i < 10; i++) expect((await r.familyLogin(DEMO_FAMILY, 'wrong')).ok).toBe(false);
+    expect(await r.familyLogin(DEMO_FAMILY, DEMO_PASSPHRASE)).toEqual({ ok: false, error: 'locked' });
+    t += 15 * 60 * 1000 + 1;
+    expect((await r.familyLogin(DEMO_FAMILY, DEMO_PASSPHRASE)).ok).toBe(true);
+  });
+
+  it('logout and unknown tokens end the session', async () => {
+    const token = await signIn(repo);
+    await repo.logout();
+    await expect(repo.getState()).rejects.toMatchObject({ code: 'unauthorized' });
+    repo.setCredential({ kind: 'session', token: 'f'.repeat(64), channel: null });
+    await expect(repo.getState()).rejects.toMatchObject({ code: 'unauthorized' });
+    repo.setCredential({ kind: 'session', token, channel: null });
     await expect(repo.getState()).rejects.toMatchObject({ code: 'unauthorized' });
   });
 });
 
-describe('MockRepo lockout', () => {
-  it('locks after 10 failures in 15 minutes, then recovers', async () => {
-    let t = Date.parse('2026-12-11T12:00:00Z');
-    const r = new MockRepo({ storage: memStore(), seed, now: () => new Date(t) });
-    for (let i = 0; i < 10; i++) expect(await r.verifyPasscode('wrong')).toBe('unauthorized');
-    expect(await r.verifyPasscode('demo')).toBe('locked');
-    t += 15 * 60 * 1000 + 1;
-    expect(await r.verifyPasscode('demo')).toBe('ok');
+describe('MockRepo start a family', () => {
+  it('validates: parent required, passphrase length, name taken ignoring case', async () => {
+    const noParent = await repo.createFamily(newFamily('Kids only', { members: [{ name: 'Sam', role: 'teen', birthYear: 2011, color: '#123456' }] }));
+    expect(noParent).toMatchObject({ ok: false, error: 'invalid', message: 'Add at least one parent.' });
+    expect(await repo.createFamily(newFamily('Short', { passphrase: 'short' }))).toMatchObject({ ok: false, error: 'invalid' });
+    expect(await repo.createFamily(newFamily('  dEMO  '))).toMatchObject({ ok: false, message: 'That family name is taken.' });
+  });
+
+  it('rate limits family creation (5 attempts an hour)', async () => {
+    const results = [];
+    for (let i = 0; i < 6; i++) results.push((await repo.createFamily(newFamily(`Fam ${i}`))).ok);
+    expect(results).toEqual([true, true, true, true, true, false]);
+  });
+
+  it('keeps families apart, including chores', async () => {
+    const storage = memStore();
+    const r = new MockRepo({ storage, seed });
+    const chores = new MockChoresRepo({ storage, getMembers: async () => (await r.getState()).members, storageKey: () => mockChoresKey(r.familyId()) });
+    await signIn(r);
+    await r.dealCard('dishes', 'a', 'a');
+    const demoChores = await chores.getChores('2026-12-07');
+    await chores.logChore({ choreId: demoChores.chores[0].id, memberId: 'a', doneOn: '2026-12-08', note: '' }, 'a');
+
+    const created = await r.createFamily(newFamily('Second'));
+    if (!created.ok) throw new Error(created.message);
+    r.setCredential({ kind: 'session', token: created.session, channel: created.channel });
+    const s2 = await r.getState();
+    expect(s2.family?.name).toBe('Second');
+    expect(s2.members.map((m) => m.name)).toEqual(['Pat']);
+    expect(s2.cardStates).toEqual({});
+    const c2 = await chores.getChores('2026-12-07');
+    expect(c2.logs).toEqual([]);
+    expect(c2.chores.length).toBe(18);
+    // The demo family's people can't act in the second family.
+    await expect(r.dealCard('laundry', 'a', 'a')).rejects.toMatchObject({ code: 'invalid' });
+    await expect(chores.logChore({ choreId: c2.chores[0].id, memberId: 'a', doneOn: '2026-12-08', note: '' }, 'a')).rejects.toMatchObject({ code: 'invalid' });
+
+    await signIn(r);
+    expect((await r.getState()).cardStates.dishes.ownerId).toBe('a');
+    expect((await chores.getChores('2026-12-07')).logs).toHaveLength(1);
+  });
+});
+
+describe('MockRepo prefs and soft delete', () => {
+  it('sets one pref per card per person and soft-deletes/restores cards', async () => {
+    await repo.setCardPref('a', 'dishes', 'favorite');
+    await repo.setCardPref('a', 'dishes', 'hidden');
+    await repo.setCardPref('b', 'dishes', 'favorite');
+    const prefs = [...((await repo.getState()).prefs ?? [])].sort((x, y) => x.memberId.localeCompare(y.memberId));
+    expect(prefs).toEqual([
+      { memberId: 'a', cardId: 'dishes', kind: 'hidden' },
+      { memberId: 'b', cardId: 'dishes', kind: 'favorite' },
+    ]);
+    await repo.setCardPref('a', 'dishes', null);
+    expect((await repo.getState()).prefs).toEqual([{ memberId: 'b', cardId: 'dishes', kind: 'favorite' }]);
+
+    await repo.dealCard('dishes', 'b', 'a');
+    await repo.deleteCard('dishes', 'a');
+    let s = await repo.getState();
+    expect(s.cardStates.dishes).toMatchObject({ ownerId: 'b', deletedBy: 'a' });
+    expect(s.cardStates.dishes.deletedAt).toBeTruthy();
+    await repo.restoreCard('dishes', 'b');
+    s = await repo.getState();
+    expect(s.cardStates.dishes).toMatchObject({ ownerId: 'b', deletedAt: null });
+    expect(s.events.slice(0, 2).map((e) => e.kind)).toEqual(['restored', 'deleted']);
   });
 });
 
@@ -92,7 +193,7 @@ describe('MockRepo members', () => {
 
   it('first member can be created with no acting member', async () => {
     const r = new MockRepo({ storage: memStore(), seed: emptyState });
-    r.setPasscode(MOCK_PASSCODE);
+    await signIn(r);
     const id = await r.upsertMember({ name: 'First', role: 'parent', birthYear: null, slot: null, color: '#444444' }, null);
     expect((await r.getState()).members[0].id).toBe(id);
   });

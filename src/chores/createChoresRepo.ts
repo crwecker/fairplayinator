@@ -1,6 +1,7 @@
 import type { Repo } from '../repo/types';
 import { SupabaseRepo } from '../repo/supabaseRepo';
-import { MockChoresRepo } from './mockChoresRepo';
+import { MockRepo } from '../repo/mockRepo';
+import { MockChoresRepo, mockChoresKey } from './mockChoresRepo';
 import { SupabaseChoresRepo } from './supabaseChoresRepo';
 import type { ChoresRepo } from './types';
 
@@ -13,7 +14,12 @@ export function choresRepoFor(repo: Repo): ChoresRepo {
     r =
       repo instanceof SupabaseRepo
         ? new SupabaseChoresRepo(repo)
-        : new MockChoresRepo({ storage: window.localStorage, getMembers: async () => (await repo.getState()).members });
+        : new MockChoresRepo({
+            storage: window.localStorage,
+            // getState also checks the session, so chores need a signed-in family too.
+            getMembers: async () => (await repo.getState()).members,
+            storageKey: () => mockChoresKey(repo instanceof MockRepo ? repo.familyId() : null),
+          });
     cache.set(repo, r);
   }
   return r;

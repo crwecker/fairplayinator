@@ -3,18 +3,27 @@
 
 import type {
   AppState,
+  AuthMode,
   CardEvent,
   CardEventKind,
+  CardPrefKind,
   CardState,
   CheckInInput,
+  CreateFamilyResult,
+  Credential,
+  FamilySession,
+  LoginResult,
   Member,
   MemberInput,
+  NewFamilyInput,
   Repo,
   VerifyResult,
 } from './types';
 import { RepoError } from './types';
 import { cardsById } from '../data/cards';
 import {
+  familyKey,
+  validateNewFamily,
   validateCardId,
   validateCardPay,
   validateCheckIn,
@@ -22,10 +31,37 @@ import {
   validateText,
 } from '../domain/validation';
 
-export const MOCK_PASSCODE = 'demo';
-export const MOCK_STORAGE_KEY = 'fairplayinator.mock.v1';
+/** The demo family every browser starts with in mock mode. */
+export const DEMO_FAMILY = 'Demo';
+export const DEMO_PASSPHRASE = 'demo passphrase';
+/** Families, sessions and rate-limit logs for mock mode. */
+export const MOCK_REGISTRY_KEY = 'fairplayinator.mock.families.v1';
+const STATE_KEY_PREFIX = 'fairplayinator.mock.v1.';
+/** Each family's app state lives under its own key. */
+export function mockStateKey(familyId: string): string {
+  return `${STATE_KEY_PREFIX}${familyId}`;
+}
 const LOCK_AFTER = 10;
 const LOCK_WINDOW_MS = 15 * 60 * 1000;
+const CREATE_LIMIT = 5;
+const CREATE_WINDOW_MS = 60 * 60 * 1000;
+
+interface MockFamily {
+  id: string;
+  name: string;
+  passphrase: string;
+  channel: string;
+  createdAt: string;
+}
+
+interface Registry {
+  families: MockFamily[];
+  /** token -> family id */
+  sessions: Record<string, string>;
+  /** familyKey -> failure timestamps */
+  failures: Record<string, number[]>;
+  creations: number[];
+}
 
 export interface KeyValueStore {
   getItem(key: string): string | null;
@@ -34,22 +70,21 @@ export interface KeyValueStore {
 
 export interface MockRepoOptions {
   storage: KeyValueStore;
-  /** Builds the initial state when storage is empty. */
+  /** Builds the demo family's initial state. */
   seed: () => AppState;
   now?: () => Date;
   newId?: () => string;
 }
 
 export function emptyState(): AppState {
-  return { members: [], cardStates: {}, events: [], checkIns: [] };
+  return { members: [], cardStates: {}, events: [], checkIns: [], prefs: [] };
 }
 
 export class MockRepo implements Repo {
   readonly mode = 'mock' as const;
-  private passcode: string | null = null;
+  private credential: Credential | null = null;
   private readonly opts: Required<MockRepoOptions>;
   private listeners = new Set<() => void>();
-  private failures: number[] = [];
 
   constructor(opts: MockRepoOptions) {
     this.opts = {
@@ -59,23 +94,110 @@ export class MockRepo implements Repo {
     };
   }
 
-  setPasscode(passcode: string | null): void {
-    this.passcode = passcode;
+  async authMode(): Promise<AuthMode> {
+    return 'family';
   }
 
-  /** Same limits as fp__check_passcode (per browser here: 10 failures in 15 minutes). */
-  async verifyPasscode(passcode: string): Promise<VerifyResult> {
+  setCredential(credential: Credential | null): void {
+    this.credential = credential;
+  }
+
+  /** Same shape as fp_family_login: generic 'unauthorized', 10 failures per name lock it. */
+  async familyLogin(familyName: string, passphrase: string): Promise<LoginResult> {
+    const reg = this.registry();
+    const key = familyKey(familyName);
     const now = this.opts.now().getTime();
-    this.failures = this.failures.filter((t) => now - t < LOCK_WINDOW_MS);
-    if (this.failures.length >= LOCK_AFTER) return 'locked';
-    if (passcode === MOCK_PASSCODE) return 'ok';
-    this.failures.push(now);
+    const fails = (reg.failures[key] ?? []).filter((t) => now - t < LOCK_WINDOW_MS);
+    if (fails.length >= LOCK_AFTER) return { ok: false, error: 'locked' };
+    const fam = reg.families.find((f) => familyKey(f.name) === key);
+    if (fam && fam.passphrase === passphrase) return { ok: true, ...this.issue(reg, fam) };
+    reg.failures[key] = [...fails, now];
+    this.saveRegistry(reg);
+    return { ok: false, error: 'unauthorized' };
+  }
+
+  async createFamily(input: NewFamilyInput): Promise<CreateFamilyResult> {
+    const reg = this.registry();
+    const now = this.opts.now().getTime();
+    reg.creations = reg.creations.filter((t) => now - t < CREATE_WINDOW_MS);
+    if (reg.creations.length >= CREATE_LIMIT) {
+      return { ok: false, error: 'locked', message: 'Too many new families right now. Try again in an hour.' };
+    }
+    reg.creations.push(now);
+    this.saveRegistry(reg);
+    const err = validateNewFamily(input, new Set(reg.families.map((f) => familyKey(f.name))), this.opts.now().getFullYear());
+    if (err) return { ok: false, error: 'invalid', message: err };
+    const at = this.opts.now().toISOString();
+    const fam: MockFamily = { id: this.opts.newId(), name: input.name.trim(), passphrase: input.passphrase, channel: `mock-${this.opts.newId()}`, createdAt: at };
+    reg.families.push(fam);
+    const members: Member[] = input.members.map((m, i) => ({
+      id: this.opts.newId(),
+      name: m.name.trim(),
+      role: m.role,
+      birthYear: m.birthYear,
+      slot: null,
+      color: m.color,
+      createdAt: new Date(this.opts.now().getTime() + i).toISOString(),
+    }));
+    this.opts.storage.setItem(mockStateKey(fam.id), JSON.stringify({ ...emptyState(), members }));
+    return { ok: true, ...this.issue(reg, fam) };
+  }
+
+  async logout(): Promise<void> {
+    if (this.credential?.kind !== 'session') return;
+    const reg = this.registry();
+    delete reg.sessions[this.credential.token];
+    this.saveRegistry(reg);
+  }
+
+  /** Mock mode has no legacy passcode. */
+  async verifyPasscode(): Promise<VerifyResult> {
     return 'unauthorized';
   }
 
+  /** The signed-in family's id (used to scope mock chores), or null. */
+  familyId(): string | null {
+    if (this.credential?.kind !== 'session') return null;
+    return this.registry().sessions[this.credential.token] ?? null;
+  }
+
   async getState(): Promise<AppState> {
-    this.auth();
-    return structuredClone(this.load());
+    const familyId = this.auth();
+    const fam = this.registry().families.find((f) => f.id === familyId)!;
+    return { ...structuredClone(this.load()), family: { id: fam.id, name: fam.name, channel: fam.channel } };
+  }
+
+  async setCardPref(memberId: string, cardId: string, kind: CardPrefKind | null): Promise<void> {
+    this.mutate(null, (s) => {
+      check(validateCardId(cardId));
+      if (!s.members.some((m) => m.id === memberId)) throw invalid('Unknown member.');
+      const prefs = (s.prefs ?? []).filter((p) => !(p.memberId === memberId && p.cardId === cardId));
+      if (kind) prefs.push({ memberId, cardId, kind });
+      s.prefs = prefs;
+    });
+  }
+
+  async deleteCard(cardId: string, byId: string): Promise<void> {
+    this.mutate(byId, (s, at) => {
+      check(validateCardId(cardId));
+      const cs = cardState(s, cardId, at);
+      cs.deletedAt = at;
+      cs.deletedBy = byId;
+      touch(cs, at, byId);
+      this.event(s, cardId, 'deleted', null, null, byId, at);
+    });
+  }
+
+  async restoreCard(cardId: string, byId: string): Promise<void> {
+    this.mutate(byId, (s, at) => {
+      check(validateCardId(cardId));
+      const cs = s.cardStates[cardId];
+      if (!cs?.deletedAt) return false;
+      cs.deletedAt = null;
+      cs.deletedBy = null;
+      touch(cs, at, byId);
+      this.event(s, cardId, 'restored', null, null, byId, at);
+    });
   }
 
   async dealCard(cardId: string, toId: string, byId: string): Promise<void> {
@@ -207,7 +329,7 @@ export class MockRepo implements Repo {
   onRemoteChange(cb: () => void): () => void {
     this.listeners.add(cb);
     const onStorage = (e: StorageEvent) => {
-      if (e.key === MOCK_STORAGE_KEY) cb();
+      if (e.key?.startsWith(STATE_KEY_PREFIX)) cb();
     };
     if (typeof window !== 'undefined') window.addEventListener('storage', onStorage);
     return () => {
@@ -216,36 +338,72 @@ export class MockRepo implements Repo {
     };
   }
 
-  /** Test/demo helper: replace the whole stored state. */
-  replaceState(state: AppState): void {
-    this.save(state);
-  }
 
   // --- internals ---
 
-  private auth() {
-    if (this.passcode !== MOCK_PASSCODE) throw new RepoError('unauthorized', 'Wrong passcode.');
+  /** The signed-in family id, or throws 'unauthorized'. */
+  private auth(): string {
+    const id = this.familyId();
+    if (!id) throw new RepoError('unauthorized', 'Please sign in again.');
+    return id;
+  }
+
+  private registry(): Registry {
+    const raw = this.opts.storage.getItem(MOCK_REGISTRY_KEY);
+    if (raw) {
+      try {
+        return JSON.parse(raw) as Registry;
+      } catch {
+        // fall through and recreate
+      }
+    }
+    const demo: MockFamily = {
+      id: this.opts.newId(),
+      name: DEMO_FAMILY,
+      passphrase: DEMO_PASSPHRASE,
+      channel: `mock-${this.opts.newId()}`,
+      createdAt: this.opts.now().toISOString(),
+    };
+    const reg: Registry = { families: [demo], sessions: {}, failures: {}, creations: [] };
+    this.saveRegistry(reg);
+    this.opts.storage.setItem(mockStateKey(demo.id), JSON.stringify(this.opts.seed()));
+    return reg;
+  }
+
+  private saveRegistry(reg: Registry) {
+    this.opts.storage.setItem(MOCK_REGISTRY_KEY, JSON.stringify(reg));
+  }
+
+  private issue(reg: Registry, fam: MockFamily): FamilySession {
+    const token = (this.opts.newId() + this.opts.newId()).replace(/-/g, '').slice(0, 64).padEnd(64, '0');
+    reg.sessions[token] = fam.id;
+    this.saveRegistry(reg);
+    return { session: token, familyId: fam.id, familyName: fam.name, channel: fam.channel };
   }
 
   private load(): AppState {
-    const raw = this.opts.storage.getItem(MOCK_STORAGE_KEY);
+    const key = mockStateKey(this.auth());
+    const raw = this.opts.storage.getItem(key);
     if (raw) {
       try {
         const s = JSON.parse(raw) as AppState;
-        // Demo data saved by an older version has no payCents.
+        // Demo data saved by an older version has no payCents / prefs.
         for (const cs of Object.values(s.cardStates)) cs.payCents ??= null;
+        s.prefs ??= [];
         return s;
       } catch {
-        // fall through to reseed
+        // fall through to an empty state
       }
     }
-    const seeded = this.opts.seed();
-    this.save(seeded);
-    return seeded;
+    const fresh = emptyState();
+    this.save(fresh);
+    return fresh;
   }
 
   private save(state: AppState) {
-    this.opts.storage.setItem(MOCK_STORAGE_KEY, JSON.stringify(state));
+    const { family: _family, ...rest } = state;
+    void _family;
+    this.opts.storage.setItem(mockStateKey(this.auth()), JSON.stringify(rest));
   }
 
   /** Runs fn on a copy; writes only if it returns anything but false and doesn't throw. */

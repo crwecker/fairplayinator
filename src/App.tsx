@@ -23,8 +23,8 @@ function ScrollToTop() {
 }
 
 function Gate() {
-  const { passcode, state, me, loading } = useSession();
-  if (!passcode || !me) return <LoginPage />;
+  const { signedIn, state, me, loading } = useSession();
+  if (!signedIn || !me) return <LoginPage />;
   if (!state && loading) {
     return <div className="grid min-h-dvh place-items-center text-muted">Loading the deck…</div>;
   }

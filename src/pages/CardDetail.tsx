@@ -394,6 +394,8 @@ const KIND_TEXT: Record<CardEvent['kind'], string> = {
   'notes-updated': 'updated the notes',
   'baseline-updated': 'updated who did it before',
   'pay-updated': 'changed the allowance',
+  deleted: 'deleted the card',
+  restored: 'restored the card',
 };
 
 function History({ events, memberById }: { events: CardEvent[]; memberById: Record<string, Member> }) {

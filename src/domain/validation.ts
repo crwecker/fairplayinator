@@ -2,7 +2,7 @@
 // (supabase/migrations/0001_init.sql). Change both together.
 
 import type { SlotId } from '../data/types';
-import type { CheckInInput, Member, MemberInput } from '../repo/types';
+import type { CheckInInput, Member, MemberInput, NewFamilyInput } from '../repo/types';
 import { ROLES } from '../repo/types';
 
 export const SLOT_IDS: SlotId[] = ['p1', 'p2', 'a1', 't1', 't2', 'm1', 'k1'];
@@ -62,5 +62,32 @@ export function validateCheckIn(input: CheckInInput, memberIds: Set<string>): st
     const err = validateText(t);
     if (err) return err;
   }
+  return null;
+}
+
+export const MAX_FAMILY_NAME = 60;
+export const MIN_PASSPHRASE = 10;
+export const MAX_FIRST_MEMBERS = 12;
+
+/** Case- and space-insensitive key for family names (unique per database). */
+export function familyKey(name: string): string {
+  return name.trim().toLowerCase();
+}
+
+/**
+ * Start-a-family input, mirrored in fp_create_family (0004). `takenNames` holds the
+ * familyKey of existing families (mock only; the server checks its own table).
+ */
+export function validateNewFamily(input: NewFamilyInput, takenNames: Set<string> = new Set(), currentYear: number = new Date().getFullYear()): string | null {
+  const name = input.name.trim();
+  if (name.length < 1 || name.length > MAX_FAMILY_NAME) return `Family name must be 1 to ${MAX_FAMILY_NAME} characters.`;
+  if (input.passphrase.length < MIN_PASSPHRASE) return 'Use a passphrase of at least 10 characters (a short phrase works well).';
+  if (input.members.length < 1 || input.members.length > MAX_FIRST_MEMBERS) return 'Add 1 to 12 people.';
+  for (const m of input.members) {
+    const err = validateMember({ ...m, slot: null }, [], currentYear);
+    if (err) return err;
+  }
+  if (!input.members.some((m) => m.role === 'parent')) return 'Add at least one parent.';
+  if (takenNames.has(familyKey(name))) return 'That family name is taken.';
   return null;
 }

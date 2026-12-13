@@ -1,13 +1,29 @@
-// Production Repo: every read and write is an RPC to a SECURITY DEFINER function that
-// checks the family passcode (see supabase/migrations/0001_init.sql). Tables are not
-// reachable with the anon key. After each mutation we broadcast a data-free "changed"
-// ping on a Realtime channel so other open tabs refetch.
+// Production Repo: every read and write is an RPC to a SECURITY DEFINER function. With
+// migration 0004 (multi-family) calls carry a session token from fp_family_login and
+// the server scopes everything to that family; before 0004 they carry the old family
+// passcode. Tables are not reachable with the anon key. After each mutation we
+// broadcast a data-free "changed" ping on the family's Realtime channel so other open
+// tabs refetch.
 
 import { createClient, type RealtimeChannel, type SupabaseClient } from '@supabase/supabase-js';
-import type { AppState, CheckInInput, MemberInput, Repo, VerifyResult } from './types';
+import type {
+  AppState,
+  AuthMode,
+  CardPrefKind,
+  CheckInInput,
+  CreateFamilyResult,
+  Credential,
+  FamilySession,
+  LoginResult,
+  MemberInput,
+  NewFamilyInput,
+  Repo,
+  VerifyResult,
+} from './types';
 import { RepoError } from './types';
 
-const CHANNEL = 'fairplayinator-changes';
+/** Realtime channel before 0004 (one family per database). */
+const LEGACY_CHANNEL = 'fairplayinator-changes';
 
 interface RpcResult {
   ok: boolean;
@@ -18,26 +34,80 @@ interface RpcResult {
   id?: string;
 }
 
+type SessionPayload = { ok: true } & FamilySession;
+
 export class SupabaseRepo implements Repo {
   readonly mode = 'supabase' as const;
   private client: SupabaseClient;
-  private passcode: string | null = null;
-  private channel: RealtimeChannel;
+  private credential: Credential | null = null;
+  private channel: RealtimeChannel | null = null;
+  private channelName: string | null = null;
   private listeners = new Set<() => void>();
+  private probedMode: Promise<AuthMode> | null = null;
 
   constructor(url: string, anonKey: string) {
     this.client = createClient(url, anonKey, {
       auth: { persistSession: false, autoRefreshToken: false },
     });
-    this.channel = this.client.channel(CHANNEL, { config: { broadcast: { self: false } } });
-    this.channel.on('broadcast', { event: 'changed' }, () => {
-      for (const l of this.listeners) l();
-    });
-    this.channel.subscribe();
   }
 
-  setPasscode(passcode: string | null): void {
-    this.passcode = passcode;
+  /** 0004 adds fp_api_version; PGRST202 (function missing) means the passcode era. */
+  authMode(): Promise<AuthMode> {
+    this.probedMode ??= (async () => {
+      const { data, error } = await this.client.rpc('fp_api_version');
+      if (error) {
+        if (error.code === 'PGRST202') return 'passcode';
+        this.probedMode = null; // network trouble: probe again next time
+        throw new RepoError('network', error.message);
+      }
+      return (data as number) >= 4 ? 'family' : 'passcode';
+    })();
+    return this.probedMode;
+  }
+
+  setCredential(credential: Credential | null): void {
+    this.credential = credential;
+    const name = !credential ? null : credential.kind === 'passcode' ? LEGACY_CHANNEL : credential.channel;
+    if (name === this.channelName) return;
+    if (this.channel) void this.client.removeChannel(this.channel);
+    this.channel = null;
+    this.channelName = name;
+    if (!name) return;
+    const ch = this.client.channel(name, { config: { broadcast: { self: false } } });
+    ch.on('broadcast', { event: 'changed' }, () => {
+      for (const l of this.listeners) l();
+    });
+    ch.subscribe();
+    this.channel = ch;
+  }
+
+  async familyLogin(familyName: string, passphrase: string): Promise<LoginResult> {
+    const { data, error } = await this.client.rpc('fp_family_login', { p_family: familyName, p_passphrase: passphrase });
+    if (error) throw new RepoError('network', error.message);
+    const r = data as SessionPayload | { ok: false; error?: string };
+    if (r?.ok) return r;
+    return { ok: false, error: r?.error === 'locked' ? 'locked' : 'unauthorized' };
+  }
+
+  async createFamily(input: NewFamilyInput): Promise<CreateFamilyResult> {
+    const { data, error } = await this.client.rpc('fp_create_family', {
+      p_name: input.name,
+      p_passphrase: input.passphrase,
+      p_members: input.members,
+    });
+    if (error) throw new RepoError('network', error.message);
+    const r = data as SessionPayload | { ok: false; error?: string; message?: string };
+    if (r?.ok) return r;
+    return {
+      ok: false,
+      error: r?.error === 'locked' ? 'locked' : 'invalid',
+      message: r?.message ?? 'That family could not be created.',
+    };
+  }
+
+  async logout(): Promise<void> {
+    if (this.credential?.kind !== 'session') return;
+    await this.client.rpc('fp_logout', { p_session: this.credential.token });
   }
 
   async verifyPasscode(passcode: string): Promise<VerifyResult> {
@@ -109,25 +179,40 @@ export class SupabaseRepo implements Repo {
     await this.call('fp_delete_member', { p_member_id: memberId, p_by_id: byId });
   }
 
+  async setCardPref(memberId: string, cardId: string, kind: CardPrefKind | null) {
+    await this.call('fp_set_card_pref', { p_member_id: memberId, p_card_id: cardId, p_kind: kind });
+  }
+
+  async deleteCard(cardId: string, byId: string) {
+    await this.call('fp_delete_card', { p_card_id: cardId, p_by_id: byId });
+  }
+
+  async restoreCard(cardId: string, byId: string) {
+    await this.call('fp_restore_card', { p_card_id: cardId, p_by_id: byId });
+  }
+
   onRemoteChange(cb: () => void): () => void {
     this.listeners.add(cb);
     return () => this.listeners.delete(cb);
   }
 
-  /** For feature modules with their own RPCs (chores): passes the passcode, returns the raw result. */
-  async rpcWithPasscode(fn: string, args: Record<string, unknown>) {
-    if (!this.passcode) throw new RepoError('unauthorized', 'Not signed in.');
-    return this.client.rpc(fn, { p_passcode: this.passcode, ...args });
+  /** For feature modules with their own RPCs (chores): adds the credential, returns the raw result. */
+  async rpcWithAuth(fn: string, args: Record<string, unknown>) {
+    return this.client.rpc(fn, { ...this.authArgs(), ...args });
   }
 
   /** Tell other open clients something changed (data-free broadcast). */
   pingChanged(): void {
-    void this.channel.send({ type: 'broadcast', event: 'changed', payload: {} });
+    if (this.channel) void this.channel.send({ type: 'broadcast', event: 'changed', payload: {} });
+  }
+
+  private authArgs(): Record<string, string> {
+    if (!this.credential) throw new RepoError('unauthorized', 'Not signed in.');
+    return this.credential.kind === 'session' ? { p_session: this.credential.token } : { p_passcode: this.credential.passcode };
   }
 
   private async call(fn: string, args: Record<string, unknown>, ping = true): Promise<RpcResult> {
-    if (!this.passcode) throw new RepoError('unauthorized', 'Not signed in.');
-    const { data, error } = await this.client.rpc(fn, { p_passcode: this.passcode, ...args });
+    const { data, error } = await this.client.rpc(fn, { ...this.authArgs(), ...args });
     if (error) {
       // PostgREST: function not found in the schema cache (migration not run yet).
       if (error.code === 'PGRST202' && fn === 'fp_set_card_pay') {
@@ -142,13 +227,15 @@ export class SupabaseRepo implements Repo {
       const code = r?.error ?? 'invalid';
       const msg =
         code === 'unauthorized'
-          ? 'The family passcode was rejected.'
+          ? this.credential?.kind === 'session'
+            ? 'You were signed out. Please sign in again.'
+            : 'The family passcode was rejected.'
           : code === 'locked'
             ? 'Too many tries. Wait 15 minutes and try again.'
             : (r?.message ?? 'That change was not accepted.');
       throw new RepoError(code, msg);
     }
-    if (ping) void this.channel.send({ type: 'broadcast', event: 'changed', payload: {} });
+    if (ping) this.pingChanged();
     return r;
   }
 }

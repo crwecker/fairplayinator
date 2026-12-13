@@ -1,5 +1,5 @@
 // Chores over Supabase RPC (0003_chores.sql). Reuses the main SupabaseRepo's client,
-// passcode and realtime "changed" ping.
+// credential (session or legacy passcode) and realtime "changed" ping.
 import { RepoError } from '../repo/types';
 import type { SupabaseRepo } from '../repo/supabaseRepo';
 import { ChoresUnavailableError, type ChoreInput, type ChoreLogInput, type ChoresRepo, type ChoresState } from './types';
@@ -59,7 +59,7 @@ export class SupabaseChoresRepo implements ChoresRepo {
   }
 
   private async call(fn: string, args: Record<string, unknown>, ping = true): Promise<Result> {
-    const { data, error } = await this.base.rpcWithPasscode(fn, args);
+    const { data, error } = await this.base.rpcWithAuth(fn, args);
     if (error) {
       // PostgREST: function not in the schema cache, i.e. 0003 hasn't been run.
       if (error.code === 'PGRST202') throw new ChoresUnavailableError();
@@ -71,7 +71,7 @@ export class SupabaseChoresRepo implements ChoresRepo {
       const code = r?.error ?? 'invalid';
       const msg =
         code === 'unauthorized'
-          ? 'The family passcode was rejected.'
+          ? 'You were signed out. Please sign in again.'
           : code === 'locked'
             ? 'Too many tries. Wait 15 minutes and try again.'
             : (r?.message ?? 'That change was not accepted.');

@@ -13,12 +13,18 @@ function sortChores(chores: Chore[]): Chore[] {
   );
 }
 
-export const MOCK_CHORES_KEY = 'fairplayinator.chores.mock.v1';
+const CHORES_KEY_PREFIX = 'fairplayinator.chores.mock.v1';
+/** Chores storage key for one family (mock mode keeps each family separate). */
+export function mockChoresKey(familyId: string | null): string {
+  return familyId ? `${CHORES_KEY_PREFIX}.${familyId}` : CHORES_KEY_PREFIX;
+}
 
 export interface MockChoresOptions {
   storage: { getItem(key: string): string | null; setItem(key: string, value: string): void };
   /** Members of the family; must reject with RepoError('unauthorized') when not signed in. */
   getMembers: () => Promise<Member[]>;
+  /** Storage key for the signed-in family's chores (default: one shared key, for tests). */
+  storageKey?: () => string;
   now?: () => Date;
   newId?: () => string;
 }
@@ -32,7 +38,7 @@ export class MockChoresRepo implements ChoresRepo {
   private readonly o: Required<MockChoresOptions>;
 
   constructor(opts: MockChoresOptions) {
-    this.o = { now: () => new Date(), newId: () => crypto.randomUUID(), ...opts };
+    this.o = { now: () => new Date(), newId: () => crypto.randomUUID(), storageKey: () => mockChoresKey(null), ...opts };
   }
 
   async getChores(weekStart: string): Promise<ChoresState> {
@@ -137,7 +143,7 @@ export class MockChoresRepo implements ChoresRepo {
   }
 
   private load(): ChoresState {
-    const raw = this.o.storage.getItem(MOCK_CHORES_KEY);
+    const raw = this.o.storage.getItem(this.o.storageKey());
     if (raw) {
       try {
         return JSON.parse(raw) as ChoresState;
@@ -146,7 +152,7 @@ export class MockChoresRepo implements ChoresRepo {
       }
     }
     const s = seedChores(this.o.newId, this.o.now().toISOString());
-    this.o.storage.setItem(MOCK_CHORES_KEY, JSON.stringify(s));
+    this.o.storage.setItem(this.o.storageKey(), JSON.stringify(s));
     return s;
   }
 
@@ -156,7 +162,7 @@ export class MockChoresRepo implements ChoresRepo {
     if (!by) throw invalid('Unknown member; pick who you are again.');
     const s = structuredClone(this.load());
     fn(s, this.o.now().toISOString(), by, members);
-    this.o.storage.setItem(MOCK_CHORES_KEY, JSON.stringify(s));
+    this.o.storage.setItem(this.o.storageKey(), JSON.stringify(s));
   }
 }
 

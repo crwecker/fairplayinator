@@ -1,27 +1,40 @@
 /* eslint-disable react-refresh/only-export-components */
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import type { AppState, Member, Repo, VerifyResult } from '../repo/types';
+import type { AppState, AuthMode, CreateFamilyResult, Credential, Member, NewFamilyInput, Repo, VerifyResult } from '../repo/types';
 import { RepoError } from '../repo/types';
 import { trailingThrottle } from './throttle';
 
 const SESSION_KEY = 'fairplayinator.session';
 
+/**
+ * What this device remembers. Family mode (0004+): a session token, the family's name and
+ * its realtime channel. Legacy mode (before 0004): the family passcode. Plus who you are.
+ */
 interface StoredSession {
+  token: string | null;
+  channel: string | null;
+  familyId: string | null;
+  familyName: string | null;
   passcode: string | null;
   memberId: string | null;
 }
 
+const EMPTY: StoredSession = { token: null, channel: null, familyId: null, familyName: null, passcode: null, memberId: null };
+
 function readSession(): StoredSession {
   try {
     const raw = localStorage.getItem(SESSION_KEY);
-    if (raw) {
-      const p = JSON.parse(raw) as Partial<StoredSession>;
-      return { passcode: p.passcode ?? null, memberId: p.memberId ?? null };
-    }
+    if (raw) return { ...EMPTY, ...(JSON.parse(raw) as Partial<StoredSession>) };
   } catch {
     // ignore
   }
-  return { passcode: null, memberId: null };
+  return { ...EMPTY };
+}
+
+function credentialFor(mode: AuthMode | null, s: StoredSession): Credential | null {
+  if (mode === 'family' && s.token) return { kind: 'session', token: s.token, channel: s.channel };
+  if (mode === 'passcode' && s.passcode) return { kind: 'passcode', passcode: s.passcode };
+  return null;
 }
 
 function writeSession(s: StoredSession) {
@@ -43,18 +56,26 @@ const LOCKED_TEXT = 'Too many tries. Wait 15 minutes and try again.';
 
 interface SessionValue {
   repo: Repo;
-  passcode: string | null;
+  /** null while probing the server. */
+  mode: AuthMode | null;
+  signedIn: boolean;
+  familyName: string | null;
   state: AppState | null;
   loading: boolean;
   me: Member | null;
   memberById: Record<string, Member>;
+  /** Legacy (before 0004): sign in with the family passcode. */
   signIn(passcode: string): Promise<VerifyResult | 'error'>;
+  /** Family name + passphrase. */
+  signInFamily(familyName: string, passphrase: string): Promise<VerifyResult | 'error'>;
+  /** Start a new family and sign in to it. */
+  createFamily(input: NewFamilyInput): Promise<CreateFamilyResult | null>;
   /** Set when the state couldn't be loaded: 'locked' (too many tries; passcode kept) or a failure. */
   loadError: LoadError | null;
   retryLoad(): void;
   pickMember(id: string): void;
   switchPerson(): void;
-  signOut(): void;
+  signOut(): Promise<void>;
   refresh(): Promise<void>;
   /** Run a mutation, refetch, and toast errors. Resolves true on success. */
   run(fn: (repo: Repo) => Promise<unknown>, okText?: string): Promise<boolean>;
@@ -66,6 +87,7 @@ const Ctx = createContext<SessionValue | null>(null);
 
 export function SessionProvider({ repo, children }: { repo: Repo; children: ReactNode }) {
   const [session, setSession] = useState<StoredSession>(readSession);
+  const [mode, setMode] = useState<AuthMode | null>(null);
   const [state, setState] = useState<AppState | null>(null);
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [loadError, setLoadError] = useState<LoadError | null>(null);
@@ -83,17 +105,49 @@ export function SessionProvider({ repo, children }: { repo: Repo; children: Reac
     setSession(next);
   }, []);
 
+  // Which sign-in does the server support? (0004 = families; before that, a passcode.)
   useEffect(() => {
-    repo.setPasscode(session.passcode);
-  }, [repo, session.passcode]);
+    let alive = true;
+    repo
+      .authMode()
+      .then((m) => {
+        if (!alive) return;
+        setMode(m);
+        // Credentials from the other mode are stale: drop them quietly (e.g. the old
+        // passcode once 0004 has run; everyone signs in once with the family name).
+        setSession((cur) => {
+          const stale = (m === 'family' && cur.passcode) || (m === 'passcode' && cur.token);
+          if (!stale) return cur;
+          const next = m === 'family' ? { ...cur, passcode: null } : { ...cur, token: null, channel: null, familyId: null };
+          writeSession(next);
+          return next;
+        });
+      })
+      .catch((e) => {
+        if (!alive) return;
+        setMode('family');
+        pushToast('error', e instanceof Error ? `Can't reach the server: ${e.message}` : "Can't reach the server.");
+      });
+    return () => {
+      alive = false;
+    };
+  }, [repo, pushToast]);
 
-  // Only a rejected passcode signs you out. 'locked' keeps the stored passcode: the
-  // lock is temporary and the passcode may well be right.
+  const credential = credentialFor(mode, session);
+  const authKey = credential ? (credential.kind === 'session' ? credential.token : credential.passcode) : null;
+
+  useEffect(() => {
+    repo.setCredential(credentialFor(mode, session));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [repo, mode, authKey]);
+
+  // Only a rejected credential signs you out. 'locked' keeps it: the lock is temporary
+  // and the passphrase may well be right.
   const handleError = useCallback(
     (e: unknown) => {
       if (e instanceof RepoError && e.code === 'unauthorized') {
         setSession((cur) => {
-          const next = { passcode: null, memberId: cur.memberId };
+          const next = { ...cur, token: null, channel: null, passcode: null };
           writeSession(next);
           return next;
         });
@@ -104,26 +158,38 @@ export function SessionProvider({ repo, children }: { repo: Repo; children: Reac
     [pushToast],
   );
 
+  // Keep the stored family name in step with the server (it can be renamed).
+  const loadedState = useCallback((s: AppState) => {
+    setState(s);
+    const name = s.family?.name;
+    if (name)
+      setSession((cur) => {
+        if (cur.familyName === name) return cur;
+        const next = { ...cur, familyName: name };
+        writeSession(next);
+        return next;
+      });
+  }, []);
+
   const refresh = useCallback(async () => {
-    if (!session.passcode) return;
-    repo.setPasscode(session.passcode);
+    if (!authKey) return;
     try {
-      setState(await repo.getState());
+      loadedState(await repo.getState());
     } catch (e) {
       handleError(e);
     }
-  }, [repo, session.passcode, handleError]);
+  }, [repo, authKey, handleError, loadedState]);
 
   useEffect(() => {
-    if (!session.passcode) return;
+    if (!authKey) return;
     let cancelled = false;
-    repo.setPasscode(session.passcode);
+    repo.setCredential(credentialFor(mode, session));
     repo
       .getState()
       .then((s) => {
         if (cancelled) return;
         setLoadError(null);
-        setState(s);
+        loadedState(s);
       })
       .catch((e) => {
         if (cancelled) return;
@@ -135,10 +201,11 @@ export function SessionProvider({ repo, children }: { repo: Repo; children: Reac
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [repo, session.passcode, loadAttempt]);
+  }, [repo, authKey, loadAttempt]);
+
 
   // Keep the latest refresh in a ref so the subscription below depends only on the
-  // repo and passcode (switching person must not tear it down and drop a pending refetch).
+  // repo and credential (switching person must not tear it down and drop a pending refetch).
   const refreshRef = useRef(refresh);
   useEffect(() => {
     refreshRef.current = refresh;
@@ -146,7 +213,7 @@ export function SessionProvider({ repo, children }: { repo: Repo; children: Reac
 
   // Live updates: other clients ping after each change; also refetch on focus/visibility.
   useEffect(() => {
-    if (!session.passcode) return;
+    if (!authKey) return;
     // Pings can arrive in bursts (e.g. a seed); refetch at most once per 2s, trailing.
     const throttled = trailingThrottle(() => void refreshRef.current(), 2000);
     const off = repo.onRemoteChange(throttled.call);
@@ -161,7 +228,7 @@ export function SessionProvider({ repo, children }: { repo: Repo; children: Reac
       window.removeEventListener('focus', onVisible);
       document.removeEventListener('visibilitychange', onVisible);
     };
-  }, [repo, session.passcode]);
+  }, [repo, authKey]);
 
   const memberById = useMemo(
     () => Object.fromEntries((state?.members ?? []).map((m) => [m.id, m])),
@@ -169,11 +236,27 @@ export function SessionProvider({ repo, children }: { repo: Repo; children: Reac
   );
   const me = session.memberId ? (memberById[session.memberId] ?? null) : null;
 
+  function startFamilySession(r: { session: string; channel: string; familyId: string; familyName: string }) {
+    setLoadError(null);
+    setState(null);
+    update({
+      ...EMPTY,
+      token: r.session,
+      channel: r.channel,
+      familyId: r.familyId,
+      familyName: r.familyName,
+      // Same family as before on this device: remember who you were.
+      memberId: r.familyId === session.familyId ? session.memberId : null,
+    });
+  }
+
   const value: SessionValue = {
     repo,
-    passcode: session.passcode,
+    mode,
+    signedIn: !!authKey,
+    familyName: mode === 'family' ? session.familyName : null,
     state,
-    loading: !!session.passcode && !state,
+    loading: !!authKey && !state,
     me,
     memberById,
     async signIn(passcode) {
@@ -181,7 +264,7 @@ export function SessionProvider({ repo, children }: { repo: Repo; children: Reac
         const result = await repo.verifyPasscode(passcode);
         if (result === 'ok') {
           setLoadError(null);
-          update({ passcode, memberId: session.memberId });
+          update({ ...session, passcode });
         }
         return result;
       } catch (e) {
@@ -189,15 +272,42 @@ export function SessionProvider({ repo, children }: { repo: Repo; children: Reac
         return 'error';
       }
     },
+    async signInFamily(familyName, passphrase) {
+      try {
+        const r = await repo.familyLogin(familyName, passphrase);
+        if (!r.ok) return r.error;
+        startFamilySession(r);
+        return 'ok';
+      } catch (e) {
+        handleError(e);
+        return 'error';
+      }
+    },
+    async createFamily(input) {
+      try {
+        const r = await repo.createFamily(input);
+        if (r.ok) startFamilySession(r);
+        return r;
+      } catch (e) {
+        handleError(e);
+        return null;
+      }
+    },
     loadError,
     pickMember(id) {
-      update({ passcode: session.passcode, memberId: id });
+      update({ ...session, memberId: id });
     },
     switchPerson() {
-      update({ passcode: session.passcode, memberId: null });
+      update({ ...session, memberId: null });
     },
-    signOut() {
-      update({ passcode: null, memberId: null });
+    async signOut() {
+      try {
+        await repo.logout();
+      } catch {
+        // signing out locally is what matters
+      }
+      repo.setCredential(null);
+      update({ ...EMPTY, familyName: session.familyName });
       setState(null);
     },
     refresh,

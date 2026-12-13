@@ -44,7 +44,7 @@ export function DemoBanner() {
 }
 
 export function Layout() {
-  const { me, switchPerson, signOut } = useApp();
+  const { me, switchPerson, signOut, familyName } = useApp();
   return (
     <div className="min-h-dvh">
       <DemoBanner />
@@ -52,7 +52,10 @@ export function Layout() {
         <div className="mx-auto flex max-w-6xl items-center gap-3 px-4 py-2.5">
           <Link to="/" className="flex items-center gap-2">
             <img src="./favicon.svg" alt="" className="h-7 w-7" />
-            <span className="font-display text-lg font-bold tracking-tight">Fairplayinator</span>
+            <span className="flex flex-col leading-tight">
+              <span className="font-display text-lg font-bold tracking-tight">Fairplayinator</span>
+              {familyName && <span className="max-w-40 truncate text-[11px] font-semibold text-muted">{familyName}</span>}
+            </span>
           </Link>
           <nav className="ml-4 hidden items-center gap-0.5 lg:flex" aria-label="Main">
             {NAV.map((n) => (
@@ -117,7 +120,7 @@ function TabLink({ to, label, icon, end, alsoActive = [] }: { to: string; label:
 }
 
 export function MorePage() {
-  const { signOut, switchPerson, me } = useApp();
+  const { signOut, switchPerson, me, familyName } = useApp();
   const links = NAV.filter((n) => !n.phone);
   return (
     <div className="space-y-4">
@@ -138,6 +141,7 @@ export function MorePage() {
         </button>
         <button className="flex w-full items-center gap-3 px-4 py-3.5 text-left font-semibold text-rose-700" onClick={signOut}>
           <Icon name="logout" className="h-5 w-5" /> Sign out
+          {familyName && <span className="ml-auto text-sm font-normal text-muted">of {familyName}</span>}
         </button>
       </div>
     </div>

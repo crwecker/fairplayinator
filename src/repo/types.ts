@@ -33,8 +33,20 @@ export interface CardState {
    * 0 = unpaid. Older databases (before 0002_card_pay.sql) don't send it; treat as null.
    */
   payCents: number | null;
+  /** Soft delete (0004). Deleted cards are hidden; restoring brings the owner back too. */
+  deletedAt?: string | null;
+  deletedBy?: string | null;
   updatedAt: string;
   updatedBy: string | null;
+}
+
+export type CardPrefKind = 'favorite' | 'hidden';
+
+/** Per-person card preference (0004). One per card per person. */
+export interface CardPref {
+  memberId: string;
+  cardId: string;
+  kind: CardPrefKind;
 }
 
 export type CardEventKind =
@@ -47,7 +59,9 @@ export type CardEventKind =
   | 'notes-updated'
   /** Legacy event kind from the removed Baseline page; old history may contain it. */
   | 'baseline-updated'
-  | 'pay-updated';
+  | 'pay-updated'
+  | 'deleted'
+  | 'restored';
 
 export interface CardEvent {
   id: string;
@@ -86,6 +100,10 @@ export interface AppState {
   events: CardEvent[];
   /** Most recent first. */
   checkIns: CheckIn[];
+  /** Per-person favorites/hidden (0004; absent on older servers). */
+  prefs?: CardPref[];
+  /** The signed-in family (0004; absent on older servers). */
+  family?: { id: string; name: string; channel: string };
 }
 
 export interface MemberInput {
@@ -109,6 +127,40 @@ export interface CheckInInput {
 
 export type VerifyResult = 'ok' | 'unauthorized' | 'locked';
 
+/**
+ * How the app signs in. 'family' (0004+): family name + passphrase, then a session
+ * token. 'passcode': the older single-family passcode (before 0004 was run).
+ */
+export type AuthMode = 'family' | 'passcode';
+
+export type Credential =
+  | { kind: 'session'; token: string; channel: string | null }
+  | { kind: 'passcode'; passcode: string };
+
+export interface FamilySession {
+  session: string;
+  familyId: string;
+  familyName: string;
+  channel: string;
+}
+
+export type LoginResult = ({ ok: true } & FamilySession) | { ok: false; error: 'unauthorized' | 'locked' };
+
+export interface NewFamilyMember {
+  name: string;
+  role: Role;
+  birthYear: number | null;
+  color: string;
+}
+
+export interface NewFamilyInput {
+  name: string;
+  passphrase: string;
+  members: NewFamilyMember[];
+}
+
+export type CreateFamilyResult = ({ ok: true } & FamilySession) | { ok: false; error: 'invalid' | 'locked'; message: string };
+
 /** Errors with a stable code so the UI can react (e.g. bounce to login on 'unauthorized'). */
 export type RepoErrorCode = 'unauthorized' | 'locked' | 'invalid' | 'network';
 
@@ -122,14 +174,23 @@ export class RepoError extends Error {
 }
 
 /**
- * One implementation per backend. The passcode is set once after login (setPasscode) and
- * sent with every call; `byId` is the acting member for card_event.by_id / updated_by.
- * Mutations reject with RepoError on bad passcode or failed validation.
+ * One implementation per backend. The credential (session token, or the legacy passcode)
+ * is set after sign-in (setCredential) and sent with every call; `byId` is the acting
+ * member for card_event.by_id / updated_by. Mutations reject with RepoError on a bad
+ * credential or failed validation.
  */
 export interface Repo {
   readonly mode: 'mock' | 'supabase';
-  setPasscode(passcode: string | null): void;
-  /** fp_verify_passcode: 'locked' after too many wrong tries (15-minute window). */
+  /** Which sign-in the backend supports (probes fp_api_version). */
+  authMode(): Promise<AuthMode>;
+  setCredential(credential: Credential | null): void;
+  /** fp_family_login: generic 'unauthorized' for unknown name or wrong passphrase. */
+  familyLogin(familyName: string, passphrase: string): Promise<LoginResult>;
+  /** fp_create_family: start a new family (rate limited) and sign in to it. */
+  createFamily(input: NewFamilyInput): Promise<CreateFamilyResult>;
+  /** fp_logout: forget the current session on the server. */
+  logout(): Promise<void>;
+  /** Legacy (before 0004): fp_verify_passcode. 'locked' after too many wrong tries. */
   verifyPasscode(passcode: string): Promise<VerifyResult>;
   /** fp_get_state */
   getState(): Promise<AppState>;
@@ -155,6 +216,12 @@ export interface Repo {
   upsertMember(input: MemberInput, byId: string | null): Promise<string>;
   /** fp_delete_member: releases their cards (the server also clears legacy baseline shares). */
   deleteMember(memberId: string, byId: string | null): Promise<void>;
+  /** fp_set_card_pref (0004): favorite / hidden for one person; null clears it. */
+  setCardPref(memberId: string, cardId: string, kind: CardPrefKind | null): Promise<void>;
+  /** fp_delete_card (0004): soft delete for the family. */
+  deleteCard(cardId: string, byId: string): Promise<void>;
+  /** fp_restore_card (0004) */
+  restoreCard(cardId: string, byId: string): Promise<void>;
   /** Subscribe to "something changed" pings from other clients. Returns unsubscribe. */
   onRemoteChange(cb: () => void): () => void;
 }
