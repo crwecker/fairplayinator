@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { useSearchParams } from 'react-router';
 import { useApp } from '../app/session';
 import { cards } from '../data/cards';
@@ -7,7 +7,7 @@ import { isDeletedCard, isInPlay } from '../domain/accounting';
 import type { Card } from '../data/types';
 import { fmtDate } from '../domain/format';
 import { SwipeRow } from '../components/SwipeRow';
-import { ConfirmDelete } from '../components/ConfirmDelete';
+import { useCardDelete } from '../components/useCardDelete';
 import { Avatar } from '../components/bits';
 import { canOwn } from '../domain/age';
 import { effectivePay } from '../domain/pay';
@@ -18,8 +18,8 @@ import { Empty } from '../components/bits';
 import { Icon } from '../components/Icon';
 
 export function CardsPage() {
-  const { state, me, memberById, familyFeatures, run, notify } = useApp();
-  const [confirming, setConfirming] = useState<Card | null>(null);
+  const { state, me, memberById, familyFeatures } = useApp();
+  const { requestDelete, dialog } = useCardDelete();
 
   const [params, setParams] = useSearchParams();
   const q = params.get('q') ?? '';
@@ -36,17 +36,6 @@ export function CardsPage() {
   const showDeleted = familyFeatures && params.get('deleted') === '1';
   const deletedCards = cards.filter((c) => isDeletedCard(state.cardStates[c.id]));
 
-  async function deleteCard(card: Card) {
-    setConfirming(null);
-    const ok = await run((r) => r.deleteCard(card.id, me.id));
-    if (ok) notify(`${card.name} deleted`, { label: 'Undo', run: () => void run((r) => r.restoreCard(card.id, me.id), `${card.name} restored`) });
-  }
-
-  /** Owned cards ask first: deleting affects everyone. */
-  function requestDelete(card: Card) {
-    if (state.cardStates[card.id]?.ownerId) setConfirming(card);
-    else void deleteCard(card);
-  }
   const favorites = useMemo(() => prefCardIds(state, me.id, 'favorite'), [state, me.id]);
   const hiddenIds = useMemo(() => (familyFeatures ? prefCardIds(state, me.id, 'hidden') : new Set<string>()), [state, me.id, familyFeatures]);
 
@@ -90,7 +79,7 @@ export function CardsPage() {
       <div className="flex items-end justify-between gap-3">
         <h1 className="h-page">Cards</h1>
         <p className="text-sm text-muted">
-          {visible.length} of {cards.length}
+          {visible.length} of {cards.length - deletedCards.length}
         </p>
       </div>
 
@@ -173,13 +162,7 @@ export function CardsPage() {
       )}
       {showDeleted && <DeletedCards list={deletedCards} />}
 
-      {confirming && (
-        <ConfirmDelete
-          text={`${confirming.name} is owned by ${memberById[state.cardStates[confirming.id]?.ownerId ?? '']?.name ?? 'someone'}. Delete it for everyone?`}
-          onCancel={() => setConfirming(null)}
-          onConfirm={() => deleteCard(confirming)}
-        />
-      )}
+      {dialog}
     </div>
   );
 }

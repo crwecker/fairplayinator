@@ -81,19 +81,23 @@ export function CardTile({
           )}
           <PrefButtons card={card} />
           {onDelete && (
-            <button
-              type="button"
-              onClick={(e) => {
-                e.preventDefault();
-                e.stopPropagation();
-                onDelete();
-              }}
-              aria-label={`Delete ${card.name}`}
-              title="Delete card"
-              className="relative z-10 hidden h-8 w-8 items-center justify-center rounded-full text-stone-400 opacity-0 transition group-hover:opacity-100 hover:bg-rose-50 hover:text-rose-700 focus-visible:opacity-100 [@media(hover:hover)]:inline-flex"
-            >
-              <Icon name="trash" className="h-[18px] w-[18px]" />
-            </button>
+            // Pointer devices: revealed on hover/focus. Touch devices swipe instead, but the
+            // button stays available to screen readers (sr-only, not display:none).
+            <span className="sr-only [@media(hover:hover)]:not-sr-only">
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  onDelete();
+                }}
+                aria-label={`Delete ${card.name}`}
+                title="Delete card"
+                className="relative z-10 inline-flex h-8 w-8 items-center justify-center rounded-full text-stone-400 opacity-0 transition group-hover:opacity-100 hover:bg-rose-50 hover:text-rose-700 focus-visible:opacity-100"
+              >
+                <Icon name="trash" className="h-[18px] w-[18px]" />
+              </button>
+            </span>
           )}
         </span>
       </div>

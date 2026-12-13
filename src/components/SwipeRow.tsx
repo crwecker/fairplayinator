@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react';
-import { REVEAL, dragOffset, lockIntent, settle, type Intent } from './swipe';
+import { REVEAL, dragOffset, lockIntent, settle, suppressesClick, type Intent } from './swipe';
 
 // Only one row is open at a time: opening one closes the previous.
 let closeOpenRow: (() => void) | null = null;
@@ -28,8 +28,10 @@ export function SwipeRow({
   const [offset, setOffset] = useState(0);
   const [dragging, setDragging] = useState(false);
   const root = useRef<HTMLDivElement>(null);
-  const g = useRef<{ x: number; y: number; start: number; intent: Intent; id: number; moved: boolean } | null>(null);
+  const g = useRef<{ x: number; y: number; start: number; intent: Intent; id: number; minDx: number } | null>(null);
+  // Swallow only the click that the browser fires at the end of a real swipe.
   const suppressClick = useRef(false);
+  const suppressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const open = offset !== 0;
   const close = useCallback(() => setOffset(0), []);
@@ -47,9 +49,10 @@ export function SwipeRow({
   if (!enabled) return <div className={className}>{children}</div>;
 
   function onPointerDown(e: PointerEvent<HTMLDivElement>) {
+    suppressClick.current = false; // a new gesture: never carry over a stale suppression
     if (e.pointerType === 'mouse') return;
     if ((e.target as HTMLElement).closest(NO_SWIPE)) return;
-    g.current = { x: e.clientX, y: e.clientY, start: offset, intent: 'undecided', id: e.pointerId, moved: false };
+    g.current = { x: e.clientX, y: e.clientY, start: offset, intent: 'undecided', id: e.pointerId, minDx: 0 };
   }
 
   function onPointerMove(e: PointerEvent<HTMLDivElement>) {
@@ -72,7 +75,7 @@ export function SwipeRow({
       setDragging(true);
       if (closeOpenRow && closeOpenRow !== close) closeOpenRow();
     }
-    s.moved = true;
+    s.minDx = Math.min(s.minDx, dx);
     setOffset(dragOffset(s.start, dx));
   }
 
@@ -82,17 +85,19 @@ export function SwipeRow({
     if (!s || s.id !== e.pointerId) return;
     if (s.intent === 'horizontal') {
       setDragging(false);
-      suppressClick.current = s.moved;
-      setOffset((o) => {
-        const next = settle(o);
-        closeOpenRow = next ? close : closeOpenRow === close ? null : closeOpenRow;
-        return next;
-      });
+      const next = settle(dragOffset(s.start, e.clientX - s.x));
+      // Suppress the trailing click only if the row ends open or was really dragged left.
+      suppressClick.current = suppressesClick(next, s.minDx);
+      if (suppressTimer.current) clearTimeout(suppressTimer.current);
+      suppressTimer.current = setTimeout(() => (suppressClick.current = false), 400);
+      closeOpenRow = next ? close : closeOpenRow === close ? null : closeOpenRow;
+      setOffset(next);
     }
   }
 
   return (
-    <div ref={root} className={`relative overflow-hidden ${className}`}>
+    // Clip only while the track is moving or open, so the tile's hover shadow isn't cut off.
+    <div ref={root} className={`relative ${open || dragging ? 'overflow-hidden' : ''} ${className}`}>
       {(open || dragging) && (
       <button
         type="button"

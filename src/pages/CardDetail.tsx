@@ -9,6 +9,7 @@ import { FREQUENCY_LABEL, fmtDate, fmtDateTime, fmtHours, fmtMoney } from '../do
 import { effectivePay, payLabel } from '../domain/pay';
 import { prefOf } from '../domain/prefs';
 import { PrefButtons } from '../components/PrefButtons';
+import { useCardDelete } from '../components/useCardDelete';
 import { MAX_PAY_CENTS } from '../domain/validation';
 import { SUIT_BY_ID } from '../domain/suits';
 import type { CardEvent, Member } from '../repo/types';
@@ -32,6 +33,7 @@ export function CardDetailPage() {
 
 function CardDetail({ card }: { card: Card }) {
   const { state, me, memberById, run, familyFeatures } = useApp();
+  const { requestDelete, dialog } = useCardDelete();
   const suit = SUIT_BY_ID[card.suit];
   const cs = state.cardStates[card.id];
   const owner = cs?.ownerId ? (memberById[cs.ownerId] ?? null) : null;
@@ -70,7 +72,7 @@ function CardDetail({ card }: { card: Card }) {
           {card.happyHand && <span className="chip bg-yellow-50 text-yellow-800">Happy Hand</span>}
           {!inPlay && <span className="chip bg-stone-100 text-muted">{isWild ? 'Not active' : 'Not in play'}</span>}
           <span className="ml-auto">
-            <PrefButtons card={card} size="md" />
+            {!deleted && <PrefButtons card={card} size="md" />}
           </span>
         </div>
         <h1 className="h-page mt-2">{card.name}</h1>
@@ -139,7 +141,15 @@ function CardDetail({ card }: { card: Card }) {
             </div>
           </div>
         )}
+        {familyFeatures && !deleted && (
+          <div className="mt-4 flex justify-end">
+            <button className="btn-ghost px-2 py-1 text-xs text-rose-700 hover:bg-rose-50" onClick={() => requestDelete(card)}>
+              Delete card
+            </button>
+          </div>
+        )}
       </header>
+      {dialog}
 
       <div className="grid gap-5 lg:grid-cols-3">
         <div className="space-y-5 lg:col-span-2">
@@ -167,6 +177,7 @@ function CardDetail({ card }: { card: Card }) {
               placeholder="What does &quot;done&quot; look like for our family? Agree it out loud, then write it here."
               value={cs?.agreedMsc ?? ''}
               onSave={(t) => run((r) => r.updateMsc(card.id, t, me.id), 'Standard saved')}
+              readOnly={deleted}
             />
           </Section>
 
@@ -176,6 +187,7 @@ function CardDetail({ card }: { card: Card }) {
               placeholder="Logins, where supplies live, the pediatrician's number…"
               value={cs?.notes ?? ''}
               onSave={(t) => run((r) => r.updateNotes(card.id, t, me.id), 'Notes saved')}
+              readOnly={deleted}
             />
           </Section>
 
@@ -197,7 +209,7 @@ function CardDetail({ card }: { card: Card }) {
         <div className="space-y-5">
           {!card.expected && card.suit !== 'unicorn' && (
             <Section title="Allowance">
-              <AllowanceBlock card={card} />
+              <AllowanceBlock card={card} readOnly={deleted} />
             </Section>
           )}
 
@@ -219,13 +231,13 @@ function CardDetail({ card }: { card: Card }) {
   );
 }
 
-function AllowanceBlock({ card }: { card: Card }) {
+function AllowanceBlock({ card, readOnly = false }: { card: Card; readOnly?: boolean }) {
   const { state, me, run } = useApp();
   const cs = state.cardStates[card.id];
   const pay = effectivePay(card, cs);
   const [editing, setEditing] = useState(false);
   const [dollars, setDollars] = useState('');
-  const isParent = me.role === 'parent';
+  const isParent = me.role === 'parent' && !readOnly;
   const defaultText = payLabel(card) || 'unpaid';
 
   async function save(cents: number | null, text: string) {
@@ -357,7 +369,19 @@ function AgeFitList({ card, members }: { card: Card; members: Member[] }) {
   );
 }
 
-function EditableText({ label, value, placeholder, onSave }: { label: string; value: string; placeholder: string; onSave: (t: string) => Promise<boolean> }) {
+function EditableText({
+  label,
+  value,
+  placeholder,
+  onSave,
+  readOnly = false,
+}: {
+  label: string;
+  value: string;
+  placeholder: string;
+  onSave: (t: string) => Promise<boolean>;
+  readOnly?: boolean;
+}) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(value);
   const [busy, setBusy] = useState(false);
@@ -370,6 +394,7 @@ function EditableText({ label, value, placeholder, onSave }: { label: string; va
         ) : (
           <p className="text-sm italic text-muted">Nothing yet.</p>
         )}
+        {!readOnly && (
         <button
           className="btn-ghost mt-1 px-2 py-1 text-xs"
           onClick={() => {
@@ -379,6 +404,7 @@ function EditableText({ label, value, placeholder, onSave }: { label: string; va
         >
           {value ? 'Edit' : 'Add'}
         </button>
+        )}
       </div>
     );
   }

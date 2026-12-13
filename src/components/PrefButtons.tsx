@@ -1,4 +1,4 @@
-import type { MouseEvent } from 'react';
+import { useRef, useState, type MouseEvent } from 'react';
 import { useApp } from '../app/session';
 import type { Card } from '../data/types';
 import { nextPref, prefOf } from '../domain/prefs';
@@ -11,6 +11,10 @@ import { Icon } from './Icon';
  */
 export function PrefButtons({ card, size = 'sm' }: { card: Card; size?: 'sm' | 'md' }) {
   const { state, me, run, familyFeatures } = useApp();
+  // One change at a time: a quick double tap must not send the same kind twice.
+  const [pending, setPending] = useState(false);
+  const inFlight = useRef(false); // synchronous guard: two taps can land before a re-render
+  const lastTap = useRef(0); // and a double tap shouldn't undo itself even when the save is fast
   if (!familyFeatures) return null;
   const current = prefOf(state, me.id, card.id);
 
@@ -18,11 +22,16 @@ export function PrefButtons({ card, size = 'sm' }: { card: Card; size?: 'sm' | '
     // Tiles are links; these buttons must not navigate.
     e.preventDefault();
     e.stopPropagation();
+    const now = Date.now();
+    if (inFlight.current || now - lastTap.current < 400) return;
+    lastTap.current = now;
+    inFlight.current = true;
     const next = nextPref(current, kind);
-    void run(
-      (r) => r.setCardPref(me.id, card.id, next),
-      next === 'hidden' ? `${card.name} hidden for you` : undefined,
-    );
+    setPending(true);
+    void run((r) => r.setCardPref(me.id, card.id, next), next === 'hidden' ? `${card.name} hidden for you` : undefined).finally(() => {
+      inFlight.current = false;
+      setPending(false);
+    });
   }
 
   const box = size === 'md' ? 'h-9 w-9' : 'h-8 w-8';
@@ -34,6 +43,7 @@ export function PrefButtons({ card, size = 'sm' }: { card: Card; size?: 'sm' | '
       <button
         type="button"
         onClick={(e) => tap(e, 'favorite')}
+        disabled={pending}
         aria-pressed={fav}
         aria-label={fav ? `Remove ${card.name} from my favorites` : `Add ${card.name} to my favorites`}
         title={fav ? 'Favorite (tap to remove)' : 'Add to my favorites'}
@@ -44,6 +54,7 @@ export function PrefButtons({ card, size = 'sm' }: { card: Card; size?: 'sm' | '
       <button
         type="button"
         onClick={(e) => tap(e, 'hidden')}
+        disabled={pending}
         aria-pressed={hidden}
         aria-label={hidden ? `Unhide ${card.name}` : `Hide ${card.name}: doesn't apply to me`}
         title={hidden ? 'Hidden for you (tap to unhide)' : "Doesn't apply to me"}

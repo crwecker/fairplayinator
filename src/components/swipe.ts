@@ -28,3 +28,11 @@ export function dragOffset(startOffset: number, dx: number): number {
 export function settle(offset: number): number {
   return offset < -REVEAL / 2 ? -REVEAL : 0;
 }
+
+/**
+ * Should the click that follows this gesture be swallowed? Only when the row ends open,
+ * or the finger really dragged it left. A right swipe or a tiny wiggle stays a tap.
+ */
+export function suppressesClick(settled: number, minDx: number): boolean {
+  return settled !== 0 || minDx < -LOCK_DISTANCE;
+}

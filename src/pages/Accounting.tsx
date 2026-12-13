@@ -3,6 +3,7 @@ import { useApp } from '../app/session';
 import { cards } from '../data/cards';
 import {
   countsAsWork,
+  isDeletedCard,
   isInPlay,
   ownershipLedger,
   potentialAllowance,
@@ -20,7 +21,7 @@ export function AccountingPage() {
   const after = ownershipLedger(cards, state);
   const unicorns = unicornHoldings(cards, state);
   const allowance = potentialAllowance(cards, state);
-  const excluded = cards.filter((c) => c.suit !== 'unicorn' && !c.expected && !isInPlay(c, state.cardStates[c.id])).length;
+  const excluded = cards.filter((c) => c.suit !== 'unicorn' && !c.expected && !isDeletedCard(state.cardStates[c.id]) && !isInPlay(c, state.cardStates[c.id])).length;
   const workCards = cards.filter((c) => countsAsWork(c, state.cardStates[c.id])).length;
 
   const max = Math.max(1, ...Object.values(after.byMember));
