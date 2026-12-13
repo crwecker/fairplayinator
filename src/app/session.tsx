@@ -60,6 +60,8 @@ interface SessionValue {
   mode: AuthMode | null;
   signedIn: boolean;
   familyName: string | null;
+  /** Family-only features (favorites/hide, ...) need migration 0004; off in passcode mode. */
+  familyFeatures: boolean;
   state: AppState | null;
   loading: boolean;
   me: Member | null;
@@ -255,6 +257,7 @@ export function SessionProvider({ repo, children }: { repo: Repo; children: Reac
     mode,
     signedIn: !!authKey,
     familyName: mode === 'family' ? session.familyName : null,
+    familyFeatures: mode === 'family',
     state,
     loading: !!authKey && !state,
     me,

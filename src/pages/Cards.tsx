@@ -6,13 +6,14 @@ import type { SuitId } from '../data/types';
 import { isInPlay } from '../domain/accounting';
 import { canOwn } from '../domain/age';
 import { effectivePay } from '../domain/pay';
+import { prefCardIds } from '../domain/prefs';
 import { SUITS } from '../domain/suits';
 import { CardTile } from '../components/CardTile';
 import { Empty } from '../components/bits';
 import { Icon } from '../components/Icon';
 
 export function CardsPage() {
-  const { state, me, memberById } = useApp();
+  const { state, me, memberById, familyFeatures } = useApp();
   const [params, setParams] = useSearchParams();
   const q = params.get('q') ?? '';
   const suit = (params.get('suit') ?? '') as SuitId | '';
@@ -23,6 +24,10 @@ export function CardsPage() {
   const play = params.get('play') ?? '';
   const paid = params.get('paid') === '1';
   const expected = params.get('expected') === '1';
+  const favOnly = familyFeatures && params.get('fav') === '1';
+  const showHidden = params.get('hidden') === '1';
+  const favorites = useMemo(() => prefCardIds(state, me.id, 'favorite'), [state, me.id]);
+  const hiddenIds = useMemo(() => (familyFeatures ? prefCardIds(state, me.id, 'hidden') : new Set<string>()), [state, me.id, familyFeatures]);
 
   function set(key: string, value: string | null) {
     const next = new URLSearchParams(params);
@@ -46,18 +51,24 @@ export function CardsPage() {
       if (play === 'in' && !isInPlay(c, cs)) return false;
       if (play === 'out' && isInPlay(c, cs)) return false;
       if (needle && !`${c.name} ${c.summary}`.toLowerCase().includes(needle)) return false;
+      if (favOnly && !favorites.has(c.id)) return false;
       return true;
     });
-  }, [q, suit, owner, grind, happy, mine, play, paid, expected, state.cardStates, me]);
+  }, [q, suit, owner, grind, happy, mine, play, paid, expected, favOnly, favorites, state.cardStates, me]);
 
-  const anyFilter = q || suit || owner || grind || happy || mine || play || paid || expected;
+  // Hidden for me: out of the list unless "show hidden" is on, but never hide my own cards.
+  const isHiddenForMe = (id: string) => hiddenIds.has(id) && state.cardStates[id]?.ownerId !== me.id;
+  const hiddenCount = filtered.filter((c) => isHiddenForMe(c.id)).length;
+  const visible = showHidden ? filtered : filtered.filter((c) => !isHiddenForMe(c.id));
+
+  const anyFilter = q || suit || owner || grind || happy || mine || play || paid || expected || favOnly;
 
   return (
     <div className="space-y-4">
       <div className="flex items-end justify-between gap-3">
         <h1 className="h-page">Cards</h1>
         <p className="text-sm text-muted">
-          {filtered.length} of {cards.length}
+          {visible.length} of {cards.length}
         </p>
       </div>
 
@@ -99,6 +110,10 @@ export function CardsPage() {
           <Toggle on={mine} onClick={() => set('age', mine ? null : '1')} label="I can own at my age" />
           <Toggle on={paid} onClick={() => set('paid', paid ? null : '1')} label="Paid" />
           <Toggle on={expected} onClick={() => set('expected', expected ? null : '1')} label="Expected" />
+          {familyFeatures && <Toggle on={favOnly} onClick={() => set('fav', favOnly ? null : '1')} label="★ My favorites" />}
+          {familyFeatures && (hiddenCount > 0 || showHidden) && (
+            <Toggle on={showHidden} onClick={() => set('hidden', showHidden ? null : '1')} label={`Show hidden (${hiddenCount})`} />
+          )}
           {anyFilter && (
             <button className="btn-ghost text-xs" onClick={() => setParams(new URLSearchParams(), { replace: true })}>
               Clear filters
@@ -107,11 +122,11 @@ export function CardsPage() {
         </div>
       </div>
 
-      {filtered.length === 0 ? (
-        <Empty>No cards match those filters.</Empty>
+      {visible.length === 0 ? (
+        <Empty>{favOnly ? 'No favorites yet. Tap the star on a card to add it here.' : 'No cards match those filters.'}</Empty>
       ) : (
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {filtered.map((c) => {
+          {visible.map((c) => {
             const ownerId = state.cardStates[c.id]?.ownerId;
             return <CardTile key={c.id} card={c} state={state} owner={ownerId ? (memberById[ownerId] ?? null) : null} />;
           })}

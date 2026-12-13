@@ -7,6 +7,8 @@ import { isInPlay } from '../domain/accounting';
 import { ageFit, ageOf, isKidRole } from '../domain/age';
 import { FREQUENCY_LABEL, fmtDate, fmtDateTime, fmtHours, fmtMoney } from '../domain/format';
 import { effectivePay, payLabel } from '../domain/pay';
+import { prefOf } from '../domain/prefs';
+import { PrefButtons } from '../components/PrefButtons';
 import { MAX_PAY_CENTS } from '../domain/validation';
 import { SUIT_BY_ID } from '../domain/suits';
 import type { CardEvent, Member } from '../repo/types';
@@ -29,7 +31,7 @@ export function CardDetailPage() {
 }
 
 function CardDetail({ card }: { card: Card }) {
-  const { state, me, memberById, run } = useApp();
+  const { state, me, memberById, run, familyFeatures } = useApp();
   const suit = SUIT_BY_ID[card.suit];
   const cs = state.cardStates[card.id];
   const owner = cs?.ownerId ? (memberById[cs.ownerId] ?? null) : null;
@@ -52,8 +54,16 @@ function CardDetail({ card }: { card: Card }) {
           {card.dailyGrind && <span className="chip bg-orange-50 text-orange-800">Daily grind</span>}
           {card.happyHand && <span className="chip bg-yellow-50 text-yellow-800">Happy Hand</span>}
           {!inPlay && <span className="chip bg-stone-100 text-muted">{isWild ? 'Not active' : 'Not in play'}</span>}
+          <span className="ml-auto">
+            <PrefButtons card={card} size="md" />
+          </span>
         </div>
         <h1 className="h-page mt-2">{card.name}</h1>
+        {familyFeatures && prefOf(state, me.id, card.id) === 'hidden' && (
+          <p className="mt-1 text-sm text-muted">
+            Hidden for you{owner?.id === me.id ? ", but it's yours, so it still shows in your hand" : ': it stays out of your card list'}.
+          </p>
+        )}
         <p className="mt-1 max-w-2xl text-muted">{card.summary}</p>
 
         <dl className="mt-4 grid grid-cols-3 gap-2 sm:max-w-md">

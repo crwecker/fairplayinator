@@ -120,6 +120,27 @@ describe('MockRepo start a family', () => {
   });
 });
 
+describe('MockRepo prefs scoping', () => {
+  it('keeps prefs per person and per family', async () => {
+    await repo.setCardPref('a', 'dishes', 'favorite');
+    await repo.setCardPref('b', 'laundry', 'hidden');
+    let prefs = (await repo.getState()).prefs ?? [];
+    expect(prefs.filter((p) => p.memberId === 'a')).toEqual([{ memberId: 'a', cardId: 'dishes', kind: 'favorite' }]);
+    expect(prefs.filter((p) => p.memberId === 'b')).toEqual([{ memberId: 'b', cardId: 'laundry', kind: 'hidden' }]);
+
+    const created = await repo.createFamily(newFamily('Other family'));
+    if (!created.ok) throw new Error(created.message);
+    repo.setCredential({ kind: 'session', token: created.session, channel: created.channel });
+    expect((await repo.getState()).prefs).toEqual([]);
+    // Another family's member ids mean nothing here.
+    await expect(repo.setCardPref('a', 'dishes', 'hidden')).rejects.toMatchObject({ code: 'invalid' });
+
+    await signIn(repo);
+    prefs = (await repo.getState()).prefs ?? [];
+    expect(prefs).toHaveLength(2);
+  });
+});
+
 describe('MockRepo prefs and soft delete', () => {
   it('sets one pref per card per person and soft-deletes/restores cards', async () => {
     await repo.setCardPref('a', 'dishes', 'favorite');

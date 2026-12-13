@@ -2,6 +2,7 @@ import { Link } from 'react-router';
 import { useApp } from '../app/session';
 import { cards } from '../data/cards';
 import { handOf, isKid, potentialAllowance, sumHours } from '../domain/accounting';
+import { prefCardIds } from '../domain/prefs';
 import { fmtDate, fmtHours, fmtMoney } from '../domain/format';
 import { CardTile } from '../components/CardTile';
 import { Empty, Section } from '../components/bits';
@@ -15,7 +16,9 @@ const SHORTCUTS: { to: string; label: string; hint: string; icon: IconName }[] =
 ];
 
 export function HomePage() {
-  const { state, me, memberById } = useApp();
+  const { state, me, memberById, familyFeatures } = useApp();
+  const favIds = prefCardIds(state, me.id, 'favorite');
+  const favorites = cards.filter((c) => favIds.has(c.id));
   const hand = handOf(cards, state, me.id);
   const hours = sumHours(hand, state);
   const kid = isKid(me);
@@ -69,6 +72,32 @@ export function HomePage() {
               </div>
             )}
           </Section>
+
+          {familyFeatures && (
+            <Section
+              title="My favorites"
+              action={
+                favorites.length > 0 ? (
+                  <Link to="/cards?fav=1" className="text-sm font-semibold text-brand">
+                    All
+                  </Link>
+                ) : undefined
+              }
+            >
+              {favorites.length === 0 ? (
+                <Empty>
+                  Tap the <span aria-hidden>☆</span> star on any card to keep it here, for cards you check often or want to take next.
+                </Empty>
+              ) : (
+                <div className="grid gap-2 sm:grid-cols-2">
+                  {favorites.map((c) => {
+                    const ownerId = state.cardStates[c.id]?.ownerId;
+                    return <CardTile key={c.id} card={c} state={state} owner={ownerId ? (memberById[ownerId] ?? null) : null} compact />;
+                  })}
+                </div>
+              )}
+            </Section>
+          )}
         </div>
 
         <div className="space-y-5">

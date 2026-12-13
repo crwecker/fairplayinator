@@ -106,6 +106,13 @@ function seedDemo() {
     createdBy: bySlot.p2,
     createdAt: iso(3),
   });
+  // Riley (the person the screenshots sign in as) has a few favorites and one hidden card.
+  s.prefs = [
+    { memberId: bySlot.p2, cardId: 'weeknight-dinners', kind: 'favorite' },
+    { memberId: bySlot.p2, cardId: 'birthdays', kind: 'favorite' },
+    { memberId: bySlot.p2, cardId: 'school-rides', kind: 'favorite' },
+    { memberId: bySlot.p2, cardId: 'teen-driving-practice', kind: 'hidden' },
+  ];
   localStorage.setItem(store, JSON.stringify(s));
 }
 
