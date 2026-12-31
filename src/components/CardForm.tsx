@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react';
 import type { Frequency, SuitId } from '../data/types';
 import { FREQUENCY_LABEL } from '../domain/format';
 import { SUITS } from '../domain/suits';
-import { FREQUENCIES, MAX_CARD_HOURS, MAX_CARD_NAME, MAX_CARD_SUMMARY, validateCardDetails } from '../domain/validation';
+import { FREQUENCIES, MAX_CARD_HOURS, MAX_CARD_NAME, MAX_CARD_SUMMARY, MAX_PAY_CENTS, validateCardDetails, validateCardPay } from '../domain/validation';
 import type { CardDetails } from '../repo/types';
 
 type Full = Required<CardDetails>;
@@ -20,6 +20,7 @@ export function CardForm({
   initial,
   original,
   owned = false,
+  payCents,
   submitLabel,
   onSubmit,
   onCancel,
@@ -29,8 +30,11 @@ export function CardForm({
   original?: Full;
   /** Someone owns the card now (marking it expected releases it). */
   owned?: boolean;
+  /** Current weekly allowance in cents; leave out to hide the field (only parents can set it). */
+  payCents?: number;
   submitLabel: string;
-  onSubmit: (d: Full) => Promise<unknown>;
+  /** `payCents` is null when the allowance wasn't changed. */
+  onSubmit: (d: Full, payCents: number | null) => Promise<unknown>;
   onCancel: () => void;
 }) {
   const [d, setD] = useState(initial);
@@ -38,6 +42,9 @@ export function CardForm({
   const [hours, setHours] = useState(String(initial.hoursPerWeek));
   const [ownerAge, setOwnerAge] = useState(String(initial.minOwnerAge));
   const [helperAge, setHelperAge] = useState(String(initial.minHelperAge ?? ''));
+  const initialPay = payCents ? String(payCents / 100) : '';
+  const [pay, setPay] = useState(initialPay);
+  const canBePaid = payCents !== undefined && !d.expected && d.suit !== 'unicorn';
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const set = (patch: Partial<Full>) => setD((cur) => ({ ...cur, ...patch }));
@@ -60,11 +67,13 @@ export function CardForm({
       minOwnerAge: num(ownerAge),
       minHelperAge: helperAge.trim() === '' ? null : num(helperAge),
     };
-    const err = validateCardDetails(next, true);
+    // Blank means unpaid.
+    const cents = canBePaid && pay !== initialPay ? Math.round(Number(pay) * 100) : null;
+    const err = validateCardDetails(next, true) ?? validateCardPay(cents);
     setError(err);
     if (err) return;
     setBusy(true);
-    await onSubmit(next);
+    await onSubmit(next, cents);
     setBusy(false);
   }
 
@@ -135,6 +144,14 @@ export function CardForm({
           <span className="mt-1 block text-xs text-muted">Leave blank if younger kids can&apos;t help.</span>
         </label>
       </div>
+
+      {canBePaid && (
+        <label className="block">
+          <span className="label">Weekly allowance ($)</span>
+          <input className="input sm:max-w-48" type="number" inputMode="decimal" min={0} max={MAX_PAY_CENTS / 100} step="any" value={pay} onChange={(e) => setPay(e.target.value)} />
+          <span className="mt-1 block text-xs text-muted">For a kid who owns the whole card. Leave blank for unpaid.</span>
+        </label>
+      )}
 
       {error && (
         <p role="alert" className="text-sm font-semibold text-rose-700">

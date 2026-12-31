@@ -25,6 +25,14 @@ export interface CardContents {
   inPlay: boolean | null;
 }
 
+export const NO_CONTENTS: CardContents = {
+  cpe: { conception: '', planning: '', execution: '' },
+  msc: '',
+  notes: '',
+  payCents: 0,
+  inPlay: null,
+};
+
 export function contentsOf(card: Card, cs: CardState | undefined): CardContents {
   const cpe = (part: CpePart) => effectiveCpe(card, cs, part).text;
   return {
@@ -37,7 +45,7 @@ export function contentsOf(card: Card, cs: CardState | undefined): CardContents 
 }
 
 /**
- * Adds the copy, then fills it in. Rejects only when the card itself can't be added; anything
+ * Adds the copy (or a new card, from NO_CONTENTS), then fills it in. Rejects only when the card itself can't be added; anything
  * that fails after that is listed in `missed`, so a retry never leaves two copies.
  */
 export async function addCopy(

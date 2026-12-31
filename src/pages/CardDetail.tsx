@@ -13,9 +13,9 @@ import { effectivePay, payLabel } from '../domain/pay';
 import { prefOf } from '../domain/prefs';
 import { PrefButtons } from '../components/PrefButtons';
 import { useCardDelete } from '../components/useCardDelete';
-import { MAX_PAY_CENTS, MAX_TEXT } from '../domain/validation';
+import { DETAIL_KEYS, MAX_PAY_CENTS, MAX_TEXT } from '../domain/validation';
 import { SUIT_BY_ID } from '../domain/suits';
-import type { CardEvent, CpePart, Member } from '../repo/types';
+import type { CardEvent, CpePart, Member, Repo } from '../repo/types';
 import { Avatar, Empty, MemberChip, Section, SuitBadge } from '../components/bits';
 
 export function CardDetailPage() {
@@ -171,11 +171,17 @@ function CardDetail({ card }: { card: Card }) {
             initial={detailsOf(card)}
             original={original && cs?.details ? detailsOf(original) : undefined}
             owned={!!owner}
+            payCents={me.role === 'parent' ? Math.round(pay.weekly * 100) : undefined}
             submitLabel="Save"
             onCancel={() => setEditing(false)}
-            onSubmit={async (d) => {
+            onSubmit={async (d, payCents) => {
               const changes = original ? changedDetails(original, d) : d;
-              if (await run((r) => r.setCardDetails(card.id, changes, d.expected, me.id), 'Card saved')) setEditing(false);
+              const now = detailsOf(card);
+              const save = async (r: Repo) => {
+                if (DETAIL_KEYS.some((k) => d[k] !== now[k])) await r.setCardDetails(card.id, changes, d.expected, me.id);
+                if (payCents !== null) await r.setCardPay(card.id, payCents, me.id);
+              };
+              if (await run(save, 'Card saved')) setEditing(false);
             }}
           />
         </Section>
@@ -299,6 +305,11 @@ function AllowanceBlock({ card, readOnly = false }: { card: Card; readOnly?: boo
       <p className="text-xs text-muted">
         Earned by a teen or child who owns the whole card. Adults holding it aren&apos;t paid. Hours count the same either way.
       </p>
+      {me.role !== 'parent' && !readOnly && (
+        <p className="text-xs text-muted">
+          Only people with the parent role can change this; {me.name}&apos;s role is {me.role}. Roles are on the Family page.
+        </p>
+      )}
       {isParent &&
         (editing ? (
           <div className="space-y-2 rounded-xl bg-cream p-3">
