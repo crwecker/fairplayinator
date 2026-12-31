@@ -67,6 +67,7 @@ npm run build && npm run screenshots   # Playwright, writes docs/screenshots/*.p
   stored in the database and shown instead of the deck's text; "Reset to original" drops them.
   Added cards and changed details (migration `0006_custom_cards.sql`) are stored the same way;
   `src/domain/familyDeck.ts` merges them with the deck.
+  Duplicating a card adds one of these, filled in from the original (`src/domain/duplicateCard.ts`).
 - **Shared state** is in Supabase (free tier), called from the browser with the public anon key.
   Tables have Row Level Security on with no policies, so the anon key cannot touch them
   directly. Every read and write goes through `SECURITY DEFINER` RPC functions (`fp_*`).

@@ -154,6 +154,9 @@ function CardDetail({ card }: { card: Card }) {
             <button className="btn-ghost px-2 py-1 text-xs" onClick={() => setEditing(true)}>
               Edit card
             </button>
+            <Link to={`/cards/new?from=${card.id}`} className="btn-ghost px-2 py-1 text-xs">
+              Duplicate card
+            </Link>
             <button className="btn-ghost px-2 py-1 text-xs text-rose-700 hover:bg-rose-50" onClick={() => requestDelete(card)}>
               Delete card
             </button>

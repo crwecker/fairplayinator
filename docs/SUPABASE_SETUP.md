@@ -273,7 +273,7 @@ safe to run again, and it can be run before or after deploying the new site.
 ## Added cards and card details (migration 0006)
 
 Families can add their own cards (**Cards → Add card**) and edit any card's name, suit, tags,
-hours and ages (**Edit card** on its page). Run `supabase/migrations/0006_custom_cards.sql` once
+hours and ages (**Edit card** on its page), or copy a card to split it (**Duplicate card**). Run `supabase/migrations/0006_custom_cards.sql` once
 in **SQL Editor → New query**, after 0005 (it refuses to run otherwise). It is safe to run again,
 and it can be run before or after deploying the new site.
 
