@@ -5,18 +5,14 @@ import { nextPref, prefOf } from '../domain/prefs';
 import type { CardPrefKind } from '../repo/types';
 import { Icon } from './Icon';
 
-/**
- * Per-person "favorite" (star) and "doesn't apply to me" (hide) toggles. They are
- * mutually exclusive; tapping the active one clears it. Family mode only.
- */
-export function PrefButtons({ card, size = 'sm' }: { card: Card; size?: 'sm' | 'md' }) {
-  const { state, me, run, familyFeatures } = useApp();
+/** This person's preference for a card (or a chore, by its choreKey), and what tapping a button does. */
+function usePref(id: string, name: string) {
+  const { state, me, run } = useApp();
   // One change at a time: a quick double tap must not send the same kind twice.
   const [pending, setPending] = useState(false);
   const inFlight = useRef(false); // synchronous guard: two taps can land before a re-render
   const lastTap = useRef(0); // and a double tap shouldn't undo itself even when the save is fast
-  if (!familyFeatures) return null;
-  const current = prefOf(state, me.id, card.id);
+  const current = prefOf(state, me.id, id);
 
   function tap(e: MouseEvent, kind: CardPrefKind) {
     // Tiles are links; these buttons must not navigate.
@@ -28,39 +24,63 @@ export function PrefButtons({ card, size = 'sm' }: { card: Card; size?: 'sm' | '
     inFlight.current = true;
     const next = nextPref(current, kind);
     setPending(true);
-    void run((r) => r.setCardPref(me.id, card.id, next), next === 'hidden' ? `${card.name} hidden for you` : undefined).finally(() => {
+    void run((r) => r.setCardPref(me.id, id, next), next === 'hidden' ? `${name} hidden for you` : undefined).finally(() => {
       inFlight.current = false;
       setPending(false);
     });
   }
+  return { current, pending, tap };
+}
 
-  const box = size === 'md' ? 'h-9 w-9' : 'h-8 w-8';
-  const icon = size === 'md' ? 'h-5 w-5' : 'h-[18px] w-[18px]';
-  const fav = current === 'favorite';
-  const hidden = current === 'hidden';
+const BOX = { sm: 'h-8 w-8', md: 'h-9 w-9' };
+const ICON = { sm: 'h-[18px] w-[18px]', md: 'h-5 w-5' };
+
+function Star({ name, size, pref }: { name: string; size: 'sm' | 'md'; pref: ReturnType<typeof usePref> }) {
+  const fav = pref.current === 'favorite';
+  return (
+    <button
+      type="button"
+      onClick={(e) => pref.tap(e, 'favorite')}
+      disabled={pref.pending}
+      aria-pressed={fav}
+      aria-label={fav ? `Remove ${name} from my favorites` : `Add ${name} to my favorites`}
+      title={fav ? 'Favorite (tap to remove)' : 'Add to my favorites'}
+      className={`inline-flex ${BOX[size]} shrink-0 items-center justify-center rounded-full transition ${fav ? 'text-amber-500' : 'text-stone-400 hover:bg-amber-50 hover:text-amber-500'}`}
+    >
+      <Icon name="star" className={ICON[size]} filled={fav} />
+    </button>
+  );
+}
+
+/** Just the per-person star, for chores. Family mode only. */
+export function StarButton({ id, name }: { id: string; name: string }) {
+  const { familyFeatures } = useApp();
+  const pref = usePref(id, name);
+  return familyFeatures ? <Star name={name} size="md" pref={pref} /> : null;
+}
+
+/**
+ * Per-person "favorite" (star) and "doesn't apply to me" (hide) toggles. They are
+ * mutually exclusive; tapping the active one clears it. Family mode only.
+ */
+export function PrefButtons({ card, size = 'sm' }: { card: Card; size?: 'sm' | 'md' }) {
+  const { familyFeatures } = useApp();
+  const pref = usePref(card.id, card.name);
+  if (!familyFeatures) return null;
+  const hidden = pref.current === 'hidden';
   return (
     <span className="relative z-10 inline-flex items-center gap-0.5">
+      <Star name={card.name} size={size} pref={pref} />
       <button
         type="button"
-        onClick={(e) => tap(e, 'favorite')}
-        disabled={pending}
-        aria-pressed={fav}
-        aria-label={fav ? `Remove ${card.name} from my favorites` : `Add ${card.name} to my favorites`}
-        title={fav ? 'Favorite (tap to remove)' : 'Add to my favorites'}
-        className={`inline-flex ${box} items-center justify-center rounded-full transition ${fav ? 'text-amber-500' : 'text-stone-400 hover:bg-amber-50 hover:text-amber-500'}`}
-      >
-        <Icon name="star" className={icon} filled={fav} />
-      </button>
-      <button
-        type="button"
-        onClick={(e) => tap(e, 'hidden')}
-        disabled={pending}
+        onClick={(e) => pref.tap(e, 'hidden')}
+        disabled={pref.pending}
         aria-pressed={hidden}
         aria-label={hidden ? `Unhide ${card.name}` : `Hide ${card.name}: doesn't apply to me`}
         title={hidden ? 'Hidden for you (tap to unhide)' : "Doesn't apply to me"}
-        className={`inline-flex ${box} items-center justify-center rounded-full transition ${hidden ? 'bg-stone-200 text-ink' : 'text-stone-400 hover:bg-stone-100 hover:text-ink'}`}
+        className={`inline-flex ${BOX[size]} items-center justify-center rounded-full transition ${hidden ? 'bg-stone-200 text-ink' : 'text-stone-400 hover:bg-stone-100 hover:text-ink'}`}
       >
-        <Icon name="eyeOff" className={icon} />
+        <Icon name="eyeOff" className={ICON[size]} />
       </button>
     </span>
   );

@@ -6,7 +6,21 @@ export function prefOf(state: AppState, memberId: string, cardId: string): CardP
   return state.prefs?.find((p) => p.memberId === memberId && p.cardId === cardId)?.kind ?? null;
 }
 
-/** Card ids this person marked with `kind`. */
+/**
+ * Chores share card_pref: a starred chore is a favorite under this key. It fits the card id
+ * rule and no card id starts with "chore-", so no migration was needed.
+ */
+export function choreKey(choreId: string): string {
+  return `chore-${choreId}`;
+}
+
+/** This person's starred chores first; otherwise the same order. */
+export function starredFirst<T extends { id: string }>(chores: T[], state: AppState, memberId: string): T[] {
+  const starred = prefCardIds(state, memberId, 'favorite');
+  return [...chores].sort((a, b) => Number(starred.has(choreKey(b.id))) - Number(starred.has(choreKey(a.id))));
+}
+
+/** Card ids (and chore keys) this person marked with `kind`. */
 export function prefCardIds(state: AppState, memberId: string, kind: CardPrefKind): Set<string> {
   return new Set((state.prefs ?? []).filter((p) => p.memberId === memberId && p.kind === kind).map((p) => p.cardId));
 }

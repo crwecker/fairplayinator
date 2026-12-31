@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { useApp } from '../app/session';
 import { Avatar, Empty, Section } from '../components/bits';
+import { StarButton } from '../components/PrefButtons';
 import { SwipeRow } from '../components/SwipeRow';
+import { choreKey, starredFirst } from '../domain/prefs';
 import { RepoError, type Member } from '../repo/types';
 import { choresRepoFor } from './createChoresRepo';
 import { todayIso, weekRange } from './earnings';
@@ -144,7 +146,7 @@ export function ChoresPage() {
     );
   }
 
-  const visibleChores = (data?.chores ?? []).filter((c) => !c.archived);
+  const visibleChores = starredFirst((data?.chores ?? []).filter((c) => !c.archived), state, me.id);
   const deletedChores = (data?.chores ?? []).filter((c) => c.archived);
   const canDelete = isParent;
   const choreById = Object.fromEntries((data?.chores ?? []).map((c) => [c.id, c]));
@@ -224,6 +226,7 @@ export function ChoresPage() {
               </ul>
             )}
             <p className="mt-2 text-xs text-muted">
+              {familyFeatures && 'Star the chores you like to keep them at the top of your own list. '}
               Anyone can add a chore. Only parents can change a name or price, delete a chore, or mark a balance paid. Deleted chores
               stay in the history and can be restored.
             </p>
@@ -398,6 +401,9 @@ function ChoreRow({
   return (
     <div className="bg-paper py-3">
       <div className="flex items-center gap-3">
+        <span className="-mr-2 -ml-2 inline-flex">
+          <StarButton id={choreKey(chore.id)} name={chore.name} />
+        </span>
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-x-2">
             <span className="font-semibold">{chore.name}</span>

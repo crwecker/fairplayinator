@@ -55,3 +55,5 @@ SECURITY DEFINER RPCs.
   `supabase/migrations/0003_chores.sql` (depends only on 0001; read via `fp_get_chores`, not
   `fp_get_state`). Keep `src/chores/validation.ts` and the SQL in sync, and keep
   `starterChores.ts` in sync with the seed list in 0003.
+- Starred chores are per person and live in `card_pref` (0004) under `chore-<uuid>`
+  (`choreKey` in `src/domain/prefs.ts`), so never give a card an id starting with `chore-`.
