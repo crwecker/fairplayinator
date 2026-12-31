@@ -1,8 +1,8 @@
 // Validation rules shared by the mock repo and mirrored exactly in the SQL functions
 // (supabase/migrations/0001_init.sql). Change both together.
 
-import type { SlotId } from '../data/types';
-import type { CheckInInput, Member, MemberInput, NewFamilyInput } from '../repo/types';
+import type { Frequency, SlotId, SuitId } from '../data/types';
+import type { CardDetails, CheckInInput, Member, MemberInput, NewFamilyInput } from '../repo/types';
 import { CPE_PARTS, ROLES } from '../repo/types';
 
 export const SLOT_IDS: SlotId[] = ['p1', 'p2', 'a1', 't1', 't2', 'm1', 'k1'];
@@ -34,6 +34,45 @@ export function validateText(text: string): string | null {
 export function validateCpe(part: string, text: string): string | null {
   if (!(CPE_PARTS as string[]).includes(part)) return 'Pick conception, planning or execution.';
   return validateText(text);
+}
+
+export const SUIT_IDS: SuitId[] = ['home', 'out', 'caregiving', 'magic', 'wild', 'unicorn'];
+export const FREQUENCIES: Frequency[] = ['daily', 'weekly', 'monthly', 'seasonal', 'occasional'];
+export const MAX_CARD_NAME = 80;
+export const MAX_CARD_SUMMARY = 300;
+export const MAX_CARD_HOURS = 168;
+/** Cards one family can add. */
+export const MAX_CUSTOM_CARDS = 300;
+export const DETAIL_KEYS = [
+  'name', 'summary', 'suit', 'hoursPerWeek', 'frequency', 'dailyGrind', 'happyHand', 'expected', 'minOwnerAge', 'minHelperAge',
+] as const satisfies (keyof CardDetails)[];
+
+/** Mirrored in fp__card_details_error (0006). `full`: an added card needs every field. */
+export function validateCardDetails(d: CardDetails, full: boolean): string | null {
+  const keys = Object.keys(d);
+  if (keys.some((k) => !(DETAIL_KEYS as readonly string[]).includes(k))) return 'Unknown card field.';
+  if (full && DETAIL_KEYS.some((k) => d[k] === undefined)) return 'Some card fields are missing.';
+  if (d.name !== undefined && (typeof d.name !== 'string' || d.name.trim() === '' || d.name.length > MAX_CARD_NAME)) {
+    return `Card name must be 1 to ${MAX_CARD_NAME} characters.`;
+  }
+  if (d.summary !== undefined && (typeof d.summary !== 'string' || d.summary.length > MAX_CARD_SUMMARY)) {
+    return `Keep the summary under ${MAX_CARD_SUMMARY} characters.`;
+  }
+  if (d.suit !== undefined && !SUIT_IDS.includes(d.suit)) return 'Pick a suit.';
+  if (d.frequency !== undefined && !FREQUENCIES.includes(d.frequency)) return 'Pick how often it comes up.';
+  if (d.hoursPerWeek !== undefined && !(typeof d.hoursPerWeek === 'number' && d.hoursPerWeek >= 0 && d.hoursPerWeek <= MAX_CARD_HOURS)) {
+    return `Hours per week must be 0 to ${MAX_CARD_HOURS}.`;
+  }
+  for (const k of ['dailyGrind', 'happyHand', 'expected'] as const) {
+    if (d[k] !== undefined && typeof d[k] !== 'boolean') return 'Tags must be on or off.';
+  }
+  const age = (v: unknown) => Number.isInteger(v) && (v as number) >= 0 && (v as number) <= 99;
+  if (d.minOwnerAge !== undefined && !age(d.minOwnerAge)) return 'Ages must be whole numbers from 0 to 99.';
+  if (d.minHelperAge != null && !age(d.minHelperAge)) return 'Ages must be whole numbers from 0 to 99.';
+  if (d.minHelperAge != null && d.minOwnerAge !== undefined && d.minHelperAge > d.minOwnerAge) {
+    return "The helper age can't be older than the owner age.";
+  }
+  return null;
 }
 
 export function validateMember(

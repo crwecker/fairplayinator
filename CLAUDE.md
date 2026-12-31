@@ -29,6 +29,10 @@ SECURITY DEFINER RPCs.
   family's text (`card_state.conception/planning/execution` from `0005_card_cpe.sql`, and
   `agreed_msc`, one point per line) over the deck's; null or blank means the deck's. Show card
   text through it, not straight from the deck.
+- Pages take `cards` / `cardsById` from `useApp()`: the family's deck (`src/domain/familyDeck.ts`),
+  i.e. built-in cards with `card_state.details` applied plus added cards (`card_state.custom`, ids
+  `custom-<uuid>`; `0006_custom_cards.sql`). Don't import `src/data/cards` in pages except for a
+  card's original values. The server doesn't know the deck, so the client passes `expected`.
 - `src/pages/`, `src/components/`: UI. Mobile-first; check 390px and 1440px.
 
 ## Rules

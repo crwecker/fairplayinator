@@ -57,6 +57,8 @@ export interface Card {
   ageNotes?: string;
   /** Part of the starter "Happy Hand": a small first set of cards to deal when the family begins. */
   happyHand?: boolean;
+  /** Added by this family (0006) rather than part of the built-in deck. */
+  custom?: boolean;
   /** Anything else worth knowing. */
   notes?: string;
 }

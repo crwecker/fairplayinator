@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { DEMO_FAMILY, DEMO_PASSPHRASE, MockRepo, emptyState, type KeyValueStore } from './mockRepo';
 import { MockChoresRepo, mockChoresKey } from '../chores/mockChoresRepo';
+import { handOf, ownershipLedger, potentialAllowance } from '../domain/accounting';
+import { familyDeck } from '../domain/familyDeck';
 import type { AppState, NewFamilyInput } from './types';
 
 function memStore(): KeyValueStore {
@@ -252,5 +254,48 @@ describe('MockRepo card text', () => {
     await expect(repo.updateCpe('dishes', 'notes' as 'planning', 'x', 'a')).rejects.toMatchObject({ code: 'invalid' });
     await expect(repo.updateCpe('dishes', 'planning', 'x'.repeat(4001), 'a')).rejects.toMatchObject({ code: 'invalid' });
     await expect(repo.updateCpe('dishes', 'planning', 'x', 'zz')).rejects.toMatchObject({ code: 'invalid' });
+  });
+});
+
+describe('MockRepo added cards and card details', () => {
+  const details = {
+    name: 'Feed the axolotl', summary: '', suit: 'home', hoursPerWeek: 2, frequency: 'daily',
+    dailyGrind: true, happyHand: false, expected: false, minOwnerAge: 8, minHelperAge: null,
+  } as const;
+
+  it('adds a card that can be dealt, counted, paid, deleted and restored', async () => {
+    const id = await repo.addCard(details, 'a');
+    await repo.dealCard(id, 'b', 'a');
+    await repo.setCardPay(id, 500, 'a');
+    let s = await repo.getState();
+    const deck = familyDeck(s.cardStates);
+    expect(handOf(deck, s, 'b').map((c) => c.name)).toEqual(['Feed the axolotl']);
+    expect(ownershipLedger(deck, s).byMember.b).toBe(2);
+    expect(potentialAllowance(deck, s).byKid.b.total).toBe(5);
+    await repo.deleteCard(id, 'a');
+    s = await repo.getState();
+    expect(handOf(familyDeck(s.cardStates), s, 'b')).toEqual([]);
+    await repo.restoreCard(id, 'a');
+    s = await repo.getState();
+    expect(handOf(familyDeck(s.cardStates), s, 'b')).toHaveLength(1);
+    await expect(repo.setCardDetails(id, {}, false, 'a')).rejects.toMatchObject({ code: 'invalid' });
+  });
+
+  it('edits tags, resets to the deck, and refuses bad input', async () => {
+    await repo.setCardDetails('dishes', { happyHand: false }, false, 'b');
+    expect((await repo.getState()).cardStates.dishes.details).toEqual({ happyHand: false });
+    await repo.setCardDetails('dishes', {}, false, 'b');
+    expect((await repo.getState()).cardStates.dishes.details).toBeNull();
+    await expect(repo.setCardDetails('dishes', { hoursPerWeek: -1 }, false, 'b')).rejects.toMatchObject({ code: 'invalid' });
+    await expect(repo.addCard({ ...details, name: ' ' }, 'a')).rejects.toMatchObject({ code: 'invalid' });
+  });
+
+  it('releases the owner when a card becomes expected, and then refuses to deal it', async () => {
+    await repo.dealCard('dishes', 'b', 'a');
+    await repo.setCardDetails('dishes', { expected: true }, true, 'a');
+    const s = await repo.getState();
+    expect(s.cardStates.dishes).toMatchObject({ ownerId: null, ownedSince: null });
+    expect(s.events[0]).toMatchObject({ kind: 'released', fromId: 'b', byId: 'a' });
+    await expect(repo.dealCard('dishes', 'b', 'a')).rejects.toMatchObject({ code: 'invalid' });
   });
 });

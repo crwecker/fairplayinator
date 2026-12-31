@@ -269,3 +269,15 @@ safe to run again, and it can be run before or after deploying the new site.
 - If you ever re-run 0004, run 0005 again right after it (0004 drops and recreates every
   `fp_*` function). Once someone has edited a card's CPE, 0004 refuses to re-run and changes
   nothing.
+
+## Added cards and card details (migration 0006)
+
+Families can add their own cards (**Cards → Add card**) and edit any card's name, suit, tags,
+hours and ages (**Edit card** on its page). Run `supabase/migrations/0006_custom_cards.sql` once
+in **SQL Editor → New query**, after 0005 (it refuses to run otherwise). It is safe to run again,
+and it can be run before or after deploying the new site.
+
+- Until 0006 is run, saving a new card or an edit says that the migration is needed. Everything
+  else works.
+- Re-running an older migration undoes parts of the later ones, so run every later one again
+  after it. Once cards have been added or edited, 0005 refuses to re-run and changes nothing.

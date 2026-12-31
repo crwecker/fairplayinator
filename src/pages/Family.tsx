@@ -1,6 +1,5 @@
 import { useState, type FormEvent } from 'react';
 import { useApp } from '../app/session';
-import { cards } from '../data/cards';
 import { ageOf, isKidRole } from '../domain/age';
 import { handOf } from '../domain/accounting';
 import { Avatar, Section } from '../components/bits';
@@ -45,7 +44,7 @@ export function FamilyPage() {
 }
 
 function MemberRow({ member, onEdit }: { member: Member; onEdit: () => void }) {
-  const { state } = useApp();
+  const { cards, state } = useApp();
   const age = ageOf(member);
   const held = handOf(cards, state, member.id).length;
   return (

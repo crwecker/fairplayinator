@@ -1,6 +1,5 @@
 import { Link } from 'react-router';
 import { useApp } from '../app/session';
-import { cards } from '../data/cards';
 import {
   countsAsWork,
   isDeletedCard,
@@ -17,7 +16,7 @@ import { Avatar, Section } from '../components/bits';
 import type { Member } from '../repo/types';
 
 export function AccountingPage() {
-  const { state, memberById } = useApp();
+  const { state, cards, memberById } = useApp();
   const after = ownershipLedger(cards, state);
   const unicorns = unicornHoldings(cards, state);
   const allowance = potentialAllowance(cards, state);

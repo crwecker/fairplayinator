@@ -1,8 +1,10 @@
 import { useState, type ReactNode } from 'react';
 import { Link, useParams } from 'react-router';
 import { useApp } from '../app/session';
-import { cardsById } from '../data/cards';
+import { cardsById as deckById } from '../data/cards';
 import type { Card } from '../data/types';
+import { changedDetails, detailsOf } from '../domain/familyDeck';
+import { CardForm } from '../components/CardForm';
 import { isDeletedCard, isInPlay } from '../domain/accounting';
 import { ageFit, ageOf, isKidRole } from '../domain/age';
 import { FREQUENCY_LABEL, fmtDate, fmtDateTime, fmtHours, fmtMoney } from '../domain/format';
@@ -18,6 +20,7 @@ import { Avatar, Empty, MemberChip, Section, SuitBadge } from '../components/bit
 
 export function CardDetailPage() {
   const { id = '' } = useParams();
+  const { cardsById } = useApp();
   const card = cardsById[id];
   if (!card) {
     return (
@@ -40,6 +43,8 @@ function CardDetail({ card }: { card: Card }) {
   const owner = cs?.ownerId ? (memberById[cs.ownerId] ?? null) : null;
   const inPlay = isInPlay(card, cs);
   const [dealOpen, setDealOpen] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const original = deckById[card.id];
   const events = state.events.filter((e) => e.cardId === card.id);
   const isWild = card.suit === 'wild';
   const pay = effectivePay(card, cs);
@@ -71,6 +76,7 @@ function CardDetail({ card }: { card: Card }) {
         <div className="flex flex-wrap items-center gap-2">
           <SuitBadge suit={card.suit} />
           {card.dailyGrind && <span className="chip bg-orange-50 text-orange-800">Daily grind</span>}
+          {card.expected && <span className="chip bg-sky-50 text-sky-800">Expected of everyone</span>}
           {card.happyHand && <span className="chip bg-yellow-50 text-yellow-800">Happy Hand</span>}
           {!inPlay && <span className="chip bg-stone-100 text-muted">{isWild ? 'Not active' : 'Not in play'}</span>}
           <span className="ml-auto">
@@ -144,7 +150,10 @@ function CardDetail({ card }: { card: Card }) {
           </div>
         )}
         {familyFeatures && !deleted && (
-          <div className="mt-4 flex justify-end">
+          <div className="mt-4 flex justify-end gap-1">
+            <button className="btn-ghost px-2 py-1 text-xs" onClick={() => setEditing(true)}>
+              Edit card
+            </button>
             <button className="btn-ghost px-2 py-1 text-xs text-rose-700 hover:bg-rose-50" onClick={() => requestDelete(card)}>
               Delete card
             </button>
@@ -152,6 +161,22 @@ function CardDetail({ card }: { card: Card }) {
         )}
       </header>
       {dialog}
+
+      {editing && !deleted && (
+        <Section title="Edit card">
+          <CardForm
+            initial={detailsOf(card)}
+            original={original && cs?.details ? detailsOf(original) : undefined}
+            owned={!!owner}
+            submitLabel="Save"
+            onCancel={() => setEditing(false)}
+            onSubmit={async (d) => {
+              const changes = original ? changedDetails(original, d) : d;
+              if (await run((r) => r.setCardDetails(card.id, changes, d.expected, me.id), 'Card saved')) setEditing(false);
+            }}
+          />
+        </Section>
+      )}
 
       <div className="grid gap-5 lg:grid-cols-3">
         <div className="space-y-5 lg:col-span-2">
@@ -166,7 +191,11 @@ function CardDetail({ card }: { card: Card }) {
 
           <Section title="Minimum standard of care">
             <p className="mb-2 text-sm text-muted">
-              {msc.edited ? 'Our agreed standard.' : 'Suggested standard. Agree on it together, then edit it to fit our family.'}
+              {msc.edited
+                ? 'Our agreed standard.'
+                : msc.items.length > 0
+                  ? 'Suggested standard. Agree on it together, then edit it to fit our family.'
+                  : 'What does "done" look like for our family? Agree on it together, then write it here.'}
             </p>
             <InlineEdit
               name="minimum standard"
@@ -174,7 +203,7 @@ function CardDetail({ card }: { card: Card }) {
               deckText={card.mscExamples.join('\n')}
               edited={msc.edited}
               hint="One point per line."
-              onSave={(t) => run((r) => r.updateMsc(card.id, t, me.id), t ? 'Standard saved' : 'Back to the suggested standard')}
+              onSave={(t) => run((r) => r.updateMsc(card.id, t, me.id), t ? 'Standard saved' : original ? 'Back to the suggested standard' : 'Standard cleared')}
               readOnly={deleted}
             >
               <ul className="space-y-1.5">
@@ -337,7 +366,7 @@ function Cpe({ card, part, title, color, readOnly }: { card: Card; part: CpePart
         value={text}
         deckText={card[part]}
         edited={edited}
-        onSave={(t) => run((r) => r.updateCpe(card.id, part, t, me.id), t ? `${title} saved` : `${title} back to the original`)}
+        onSave={(t) => run((r) => r.updateCpe(card.id, part, t, me.id), t ? `${title} saved` : card[part] ? `${title} back to the original` : `${title} cleared`)}
         readOnly={readOnly}
       >
         <p className="text-sm leading-relaxed break-words whitespace-pre-wrap">{text}</p>
@@ -383,17 +412,17 @@ function InlineEdit({
   if (!editing || readOnly) {
     return (
       <>
-        {children}
+        {value ? children : <p className="text-sm text-muted italic">Nothing yet.</p>}
         {!readOnly && (
           <button
             className="btn-ghost mt-1 -ml-2 px-2 py-1 text-xs"
-            aria-label={`Edit ${name}`}
+            aria-label={`${value ? 'Edit' : 'Add'} ${name}`}
             onClick={() => {
               setDraft(value);
               setEditing(true);
             }}
           >
-            Edit
+            {value ? 'Edit' : 'Add'}
           </button>
         )}
       </>
@@ -424,7 +453,7 @@ function InlineEdit({
         </button>
         {edited && (
           <button className="btn-ghost px-3 py-1.5" disabled={busy} onClick={() => void save('')}>
-            Reset to original
+            {deckText ? 'Reset to original' : 'Clear'}
           </button>
         )}
       </div>
@@ -550,6 +579,8 @@ const KIND_TEXT: Record<CardEvent['kind'], string> = {
   'cpe-updated': 'edited the CPE',
   'baseline-updated': 'updated who did it before',
   'pay-updated': 'changed the allowance',
+  'card-added': 'added the card',
+  'details-updated': 'edited the card details',
   deleted: 'deleted the card',
   restored: 'restored the card',
 };

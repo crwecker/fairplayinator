@@ -2,7 +2,7 @@
 // and the SQL in supabase/migrations/0001_init.sql. fp_get_state returns AppState as
 // jsonb with exactly these camelCase keys; each Repo method maps to one fp_* RPC.
 
-import type { SlotId } from '../data/types';
+import type { Frequency, SlotId, SuitId } from '../data/types';
 
 export type Role = 'parent' | 'adult' | 'teen' | 'child';
 export const ROLES: Role[] = ['parent', 'adult', 'teen', 'child'];
@@ -38,11 +38,30 @@ export interface CardState {
    * 0 = unpaid. Older databases (before 0002_card_pay.sql) don't send it; treat as null.
    */
   payCents: number | null;
+  /** What this family changed on the card (0006). null or absent = nothing; see domain/familyDeck. */
+  details?: CardDetails | null;
+  /** True for a card this family added (0006); then `details` has every field. */
+  custom?: boolean;
   /** Soft delete (0004). Deleted cards are hidden; restoring brings the owner back too. */
   deletedAt?: string | null;
   deletedBy?: string | null;
   updatedAt: string;
   updatedBy: string | null;
+}
+
+/** The card fields a family can edit (0006). For a deck card, only the ones that differ from it. */
+export interface CardDetails {
+  name?: string;
+  summary?: string;
+  suit?: SuitId;
+  hoursPerWeek?: number;
+  frequency?: Frequency;
+  dailyGrind?: boolean;
+  happyHand?: boolean;
+  expected?: boolean;
+  minOwnerAge?: number;
+  /** null = nobody younger than minOwnerAge helps. */
+  minHelperAge?: number | null;
 }
 
 /** The three parts of owning a card; also the CardState / Card field names. */
@@ -70,6 +89,8 @@ export type CardEventKind =
   /** Legacy event kind from the removed Baseline page; old history may contain it. */
   | 'baseline-updated'
   | 'pay-updated'
+  | 'card-added'
+  | 'details-updated'
   | 'deleted'
   | 'restored';
 
@@ -210,6 +231,14 @@ export interface Repo {
   releaseCard(cardId: string, byId: string): Promise<void>;
   /** fp_set_in_play: explicit in/out of play (overrides the suit default). */
   setInPlay(cardId: string, inPlay: boolean, byId: string): Promise<void>;
+  /** fp_add_card (0006): a card of the family's own. Returns its new id. */
+  addCard(details: Required<CardDetails>, byId: string): Promise<string>;
+  /**
+   * fp_set_card_details (0006): replaces what the family changed on a card ({} = back to the
+   * deck; not allowed for added cards). `expected` is the resulting value, since the server
+   * doesn't know the deck: an expected card can't have an owner, so it is released.
+   */
+  setCardDetails(cardId: string, details: CardDetails, expected: boolean, byId: string): Promise<void>;
   /** fp_update_cpe (0005): replaces one part of the card's CPE; blank = back to the deck's text. */
   updateCpe(cardId: string, part: CpePart, text: string, byId: string): Promise<void>;
   /** fp_update_msc: replaces the card's standard; '' = back to the deck's examples. */

@@ -4,6 +4,7 @@
 import type {
   AppState,
   AuthMode,
+  CardDetails,
   CardEvent,
   CardEventKind,
   CardPrefKind,
@@ -21,10 +22,12 @@ import type {
   VerifyResult,
 } from './types';
 import { RepoError } from './types';
-import { cardsById } from '../data/cards';
+import { familyCard } from '../domain/familyDeck';
 import {
+  MAX_CUSTOM_CARDS,
   familyKey,
   validateNewFamily,
+  validateCardDetails,
   validateCardId,
   validateCardPay,
   validateCheckIn,
@@ -205,7 +208,7 @@ export class MockRepo implements Repo {
   async dealCard(cardId: string, toId: string, byId: string): Promise<void> {
     this.mutate(byId, (s, at) => {
       check(validateCardId(cardId));
-      if (cardsById[cardId]?.expected) throw invalid('Expected cards belong to everyone and are not dealt.');
+      if (familyCard(cardId, s.cardStates[cardId])?.expected) throw invalid('Expected cards belong to everyone and are not dealt.');
       if (!s.members.some((m) => m.id === toId)) throw invalid('Unknown member.');
       const cs = cardState(s, cardId, at);
       if (cs.ownerId === toId) return false;
@@ -237,6 +240,37 @@ export class MockRepo implements Repo {
       cs.inPlay = inPlay;
       touch(cs, at, byId);
       this.event(s, cardId, inPlay ? 'in-play' : 'out-of-play', null, null, byId, at);
+    });
+  }
+
+  async addCard(details: Required<CardDetails>, byId: string): Promise<string> {
+    const cardId = `custom-${this.opts.newId()}`;
+    this.mutate(byId, (s, at) => {
+      check(validateCardDetails(details, true));
+      if (Object.values(s.cardStates).filter((c) => c.custom).length >= MAX_CUSTOM_CARDS) {
+        throw invalid(`A family can add up to ${MAX_CUSTOM_CARDS} cards.`);
+      }
+      const cs = cardState(s, cardId, at);
+      cs.custom = true;
+      cs.details = { ...details };
+      touch(cs, at, byId);
+      this.event(s, cardId, 'card-added', null, null, byId, at);
+    });
+    return cardId;
+  }
+
+  async setCardDetails(cardId: string, details: CardDetails, expected: boolean, byId: string): Promise<void> {
+    this.mutate(byId, (s, at) => {
+      check(validateCardId(cardId) ?? validateCardDetails(details, !!s.cardStates[cardId]?.custom));
+      const cs = cardState(s, cardId, at);
+      cs.details = Object.keys(details).length > 0 ? { ...details } : null;
+      this.event(s, cardId, 'details-updated', null, null, byId, at);
+      if (expected && cs.ownerId) {
+        this.event(s, cardId, 'released', cs.ownerId, null, byId, at);
+        cs.ownerId = null;
+        cs.ownedSince = null;
+      }
+      touch(cs, at, byId);
     });
   }
 

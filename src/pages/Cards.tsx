@@ -1,7 +1,6 @@
 import { useMemo } from 'react';
-import { useSearchParams } from 'react-router';
+import { Link, useSearchParams } from 'react-router';
 import { useApp } from '../app/session';
-import { cards } from '../data/cards';
 import type { SuitId } from '../data/types';
 import { isDeletedCard, isInPlay } from '../domain/accounting';
 import type { Card } from '../data/types';
@@ -18,7 +17,7 @@ import { Empty } from '../components/bits';
 import { Icon } from '../components/Icon';
 
 export function CardsPage() {
-  const { state, me, memberById, familyFeatures } = useApp();
+  const { state, cards, me, memberById, familyFeatures } = useApp();
   const { requestDelete, dialog } = useCardDelete();
 
   const [params, setParams] = useSearchParams();
@@ -65,7 +64,7 @@ export function CardsPage() {
       if (favOnly && !favorites.has(c.id)) return false;
       return true;
     });
-  }, [q, suit, owner, grind, happy, mine, play, paid, expected, favOnly, favorites, state.cardStates, me]);
+  }, [cards, q, suit, owner, grind, happy, mine, play, paid, expected, favOnly, favorites, state.cardStates, me]);
 
   // Hidden for me: out of the list unless "show hidden" is on, but never hide my own cards.
   const isHiddenForMe = (id: string) => hiddenIds.has(id) && state.cardStates[id]?.ownerId !== me.id;
@@ -78,9 +77,16 @@ export function CardsPage() {
     <div className="space-y-4">
       <div className="flex items-end justify-between gap-3">
         <h1 className="h-page">Cards</h1>
-        <p className="text-sm text-muted">
-          {visible.length} of {cards.length - deletedCards.length}
-        </p>
+        <div className="flex items-center gap-3">
+          <p className="text-sm text-muted">
+            {visible.length} of {cards.length - deletedCards.length}
+          </p>
+          {familyFeatures && (
+            <Link to="/cards/new" className="btn-primary">
+              Add card
+            </Link>
+          )}
+        </div>
       </div>
 
       <div className="card-surface space-y-3 p-3 sm:p-4">

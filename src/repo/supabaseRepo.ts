@@ -9,6 +9,7 @@ import { createClient, type RealtimeChannel, type SupabaseClient } from '@supaba
 import type {
   AppState,
   AuthMode,
+  CardDetails,
   CardPrefKind,
   CheckInInput,
   CpePart,
@@ -25,6 +26,14 @@ import { RepoError } from './types';
 
 /** Realtime channel before 0004 (one family per database). */
 const LEGACY_CHANNEL = 'fairplayinator-changes';
+
+/** The migration that adds each newer RPC, for a useful message when it hasn't been run. */
+const NEEDS_MIGRATION: Record<string, string> = {
+  fp_set_card_pay: '0002_card_pay.sql to enable editing pay',
+  fp_update_cpe: '0005_card_cpe.sql to enable editing CPE',
+  fp_add_card: '0006_custom_cards.sql to enable adding cards',
+  fp_set_card_details: '0006_custom_cards.sql to enable editing card details',
+};
 
 interface RpcResult {
   ok: boolean;
@@ -143,6 +152,15 @@ export class SupabaseRepo implements Repo {
     await this.call('fp_set_in_play', { p_card_id: cardId, p_in_play: inPlay, p_by_id: byId });
   }
 
+  async addCard(details: Required<CardDetails>, byId: string) {
+    const r = await this.call('fp_add_card', { p_details: details, p_by_id: byId });
+    return r.id as string;
+  }
+
+  async setCardDetails(cardId: string, details: CardDetails, expected: boolean, byId: string) {
+    await this.call('fp_set_card_details', { p_card_id: cardId, p_details: details, p_expected: expected, p_by_id: byId });
+  }
+
   async updateCpe(cardId: string, part: CpePart, text: string, byId: string) {
     await this.call('fp_update_cpe', { p_card_id: cardId, p_part: part, p_text: text, p_by_id: byId });
   }
@@ -220,11 +238,8 @@ export class SupabaseRepo implements Repo {
     const { data, error } = await this.client.rpc(fn, { ...this.authArgs(), ...args });
     if (error) {
       // PostgREST: function not found in the schema cache (migration not run yet).
-      if (error.code === 'PGRST202' && fn === 'fp_set_card_pay') {
-        throw new RepoError('invalid', 'Run supabase/migrations/0002_card_pay.sql to enable editing pay.');
-      }
-      if (error.code === 'PGRST202' && fn === 'fp_update_cpe') {
-        throw new RepoError('invalid', 'Run supabase/migrations/0005_card_cpe.sql to enable editing CPE.');
+      if (error.code === 'PGRST202' && NEEDS_MIGRATION[fn]) {
+        throw new RepoError('invalid', `Run supabase/migrations/${NEEDS_MIGRATION[fn]}.`);
       }
       // Malformed uuid/date arguments fail in Postgres before the function body runs (class 22).
       if (error.code?.startsWith('22')) throw new RepoError('invalid', 'That change was not accepted (bad input).');

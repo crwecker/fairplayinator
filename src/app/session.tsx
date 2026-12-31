@@ -1,7 +1,9 @@
 /* eslint-disable react-refresh/only-export-components */
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import type { Card } from '../data/types';
 import type { AppState, AuthMode, CreateFamilyResult, Credential, Member, NewFamilyInput, Repo, VerifyResult } from '../repo/types';
 import { RepoError } from '../repo/types';
+import { familyDeck } from '../domain/familyDeck';
 import { trailingThrottle } from './throttle';
 
 const SESSION_KEY = 'fairplayinator.session';
@@ -68,6 +70,9 @@ interface SessionValue {
   /** Family-only features (favorites/hide, ...) need migration 0004; off in passcode mode. */
   familyFeatures: boolean;
   state: AppState | null;
+  /** The family's deck: built-in cards with their changes, plus cards they added. */
+  cards: Card[];
+  cardsById: Record<string, Card>;
   loading: boolean;
   me: Member | null;
   memberById: Record<string, Member>;
@@ -245,6 +250,9 @@ export function SessionProvider({ repo, children }: { repo: Repo; children: Reac
     () => Object.fromEntries((state?.members ?? []).map((m) => [m.id, m])),
     [state?.members],
   );
+  const cardStates = state?.cardStates;
+  const cards = useMemo(() => familyDeck(cardStates ?? {}), [cardStates]);
+  const cardsById = useMemo(() => Object.fromEntries(cards.map((c) => [c.id, c])), [cards]);
   const me = session.memberId ? (memberById[session.memberId] ?? null) : null;
 
   function startFamilySession(r: { session: string; channel: string; familyId: string; familyName: string }) {
@@ -273,6 +281,8 @@ export function SessionProvider({ repo, children }: { repo: Repo; children: Reac
     familyName: mode === 'family' ? session.familyName : null,
     familyFeatures: mode === 'family',
     state,
+    cards,
+    cardsById,
     loading: !!authKey && !state,
     me,
     memberById,
