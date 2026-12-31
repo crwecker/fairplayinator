@@ -11,6 +11,7 @@ import type {
   AuthMode,
   CardPrefKind,
   CheckInInput,
+  CpePart,
   CreateFamilyResult,
   Credential,
   FamilySession,
@@ -142,6 +143,10 @@ export class SupabaseRepo implements Repo {
     await this.call('fp_set_in_play', { p_card_id: cardId, p_in_play: inPlay, p_by_id: byId });
   }
 
+  async updateCpe(cardId: string, part: CpePart, text: string, byId: string) {
+    await this.call('fp_update_cpe', { p_card_id: cardId, p_part: part, p_text: text, p_by_id: byId });
+  }
+
   async updateMsc(cardId: string, text: string, byId: string) {
     await this.call('fp_update_msc', { p_card_id: cardId, p_text: text, p_by_id: byId });
   }
@@ -217,6 +222,9 @@ export class SupabaseRepo implements Repo {
       // PostgREST: function not found in the schema cache (migration not run yet).
       if (error.code === 'PGRST202' && fn === 'fp_set_card_pay') {
         throw new RepoError('invalid', 'Run supabase/migrations/0002_card_pay.sql to enable editing pay.');
+      }
+      if (error.code === 'PGRST202' && fn === 'fp_update_cpe') {
+        throw new RepoError('invalid', 'Run supabase/migrations/0005_card_cpe.sql to enable editing CPE.');
       }
       // Malformed uuid/date arguments fail in Postgres before the function body runs (class 22).
       if (error.code?.startsWith('22')) throw new RepoError('invalid', 'That change was not accepted (bad input).');

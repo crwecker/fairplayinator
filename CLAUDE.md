@@ -25,6 +25,10 @@ SECURITY DEFINER RPCs.
   `pay` = default allowance for a kid owning the whole card (only kid-ownable household cards;
   `src/data/deck.test.ts` enforces the rules). Hours are the workload measure; there is no
   hire-out dollar figure.
+- CPE and minimum standard are edited in place per family. `src/domain/cardText.ts` picks the
+  family's text (`card_state.conception/planning/execution` from `0005_card_cpe.sql`, and
+  `agreed_msc`, one point per line) over the deck's; null or blank means the deck's. Show card
+  text through it, not straight from the deck.
 - `src/pages/`, `src/components/`: UI. Mobile-first; check 390px and 1440px.
 
 ## Rules

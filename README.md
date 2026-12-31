@@ -12,7 +12,8 @@ unicorn space…). Each card has hours per week, the three parts of ownership (c
 planning, execution), example minimum standards, tips, an age fit, and for household cards a
 kid can own, a default weekly allowance. Personal responsibilities (own room, own laundry, own
 homework…) are "expected" cards: everyone does their own, unpaid and outside the workload math.
-Parents can change any card's allowance in the app.
+Parents can change any card's allowance in the app, and each family can edit a card's
+conception, planning, execution and minimum standard to fit how they run it.
 The family deals cards to owners, agrees a standard for each one, and holds weekly check-ins.
 A balance page shows each person's weekly hours from the cards they own, each kid's potential
 allowance, and whether everyone has unicorn time.
@@ -21,8 +22,8 @@ allowance, and whether everyone has unicorn time.
 
 ## Pages
 
-Home (your hand, allowance, last check-in) · Cards (filter and search) · Card detail (CPE,
-standards, notes, take / deal / release, in or out of play, history) · Chores (paid one-off
+Home (your hand, allowance, last check-in) · Cards (filter and search) · Card detail (editable CPE
+and standard, notes, take / deal / release, in or out of play, history) · Chores (paid one-off
 jobs) · Balance (hours per person from current ownership, kids' potential allowance, unicorn
 space) · Playbook (the system in our own words) · Check-ins · Family (roster editor) · Login.
 
@@ -60,6 +61,8 @@ npm run build && npm run screenshots   # Playwright, writes docs/screenshots/*.p
   relative asset paths (`base: './'`), so the same build works at
   `<user>.github.io/fairplayinator/` and later at a custom domain.
 - **Deck** is static TypeScript in `src/data/cards/*.ts`. Card ids are stable database keys.
+  A family's edits to a card's CPE (migration `0005_card_cpe.sql`) and minimum standard are
+  stored in the database and shown instead of the deck's text; "Reset to original" drops them.
 - **Shared state** is in Supabase (free tier), called from the browser with the public anon key.
   Tables have Row Level Security on with no policies, so the anon key cannot touch them
   directly. Every read and write goes through `SECURITY DEFINER` RPC functions (`fp_*`).

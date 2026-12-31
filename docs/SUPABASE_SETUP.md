@@ -257,3 +257,15 @@ After 0004:
   ```sql
   delete from public.families where lower(btrim(name)) = lower(btrim('Family name'));
   ```
+
+## Editable CPE (migration 0005)
+
+Families can edit a card's conception, planning and execution on the card page. Run
+`supabase/migrations/0005_card_cpe.sql` once in **SQL Editor → New query**, after 0004. It is
+safe to run again, and it can be run before or after deploying the new site.
+
+- Until 0005 is run, saving a CPE edit says that the migration is needed. Everything else
+  works, including editing the minimum standard, which needs no migration.
+- If you ever re-run 0004, run 0005 again right after it (0004 drops and recreates every
+  `fp_*` function). Once someone has edited a card's CPE, 0004 refuses to re-run and changes
+  nothing.

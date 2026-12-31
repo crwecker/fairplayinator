@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Link, useParams } from 'react-router';
 import { useApp } from '../app/session';
 import { cardsById } from '../data/cards';
@@ -6,13 +6,14 @@ import type { Card } from '../data/types';
 import { isDeletedCard, isInPlay } from '../domain/accounting';
 import { ageFit, ageOf, isKidRole } from '../domain/age';
 import { FREQUENCY_LABEL, fmtDate, fmtDateTime, fmtHours, fmtMoney } from '../domain/format';
+import { effectiveCpe, effectiveMsc, textToStore } from '../domain/cardText';
 import { effectivePay, payLabel } from '../domain/pay';
 import { prefOf } from '../domain/prefs';
 import { PrefButtons } from '../components/PrefButtons';
 import { useCardDelete } from '../components/useCardDelete';
-import { MAX_PAY_CENTS } from '../domain/validation';
+import { MAX_PAY_CENTS, MAX_TEXT } from '../domain/validation';
 import { SUIT_BY_ID } from '../domain/suits';
-import type { CardEvent, Member } from '../repo/types';
+import type { CardEvent, CpePart, Member } from '../repo/types';
 import { Avatar, Empty, MemberChip, Section, SuitBadge } from '../components/bits';
 
 export function CardDetailPage() {
@@ -42,6 +43,7 @@ function CardDetail({ card }: { card: Card }) {
   const events = state.events.filter((e) => e.cardId === card.id);
   const isWild = card.suit === 'wild';
   const pay = effectivePay(card, cs);
+  const msc = effectiveMsc(card, cs);
   const deleted = isDeletedCard(cs);
   const deletedBy = cs?.deletedBy ? memberById[cs.deletedBy] : null;
 
@@ -156,29 +158,34 @@ function CardDetail({ card }: { card: Card }) {
           <Section title="Conception, Planning, Execution">
             <p className="mb-3 text-sm text-muted">Owning a card means holding all three. Whoever holds it doesn&apos;t need reminders.</p>
             <div className="grid gap-3 md:grid-cols-3">
-              <Cpe letter="C" title="Conception" text={card.conception} color={suit.color} />
-              <Cpe letter="P" title="Planning" text={card.planning} color={suit.color} />
-              <Cpe letter="E" title="Execution" text={card.execution} color={suit.color} />
+              <Cpe card={card} part="conception" title="Conception" color={suit.color} readOnly={deleted || !familyFeatures} />
+              <Cpe card={card} part="planning" title="Planning" color={suit.color} readOnly={deleted || !familyFeatures} />
+              <Cpe card={card} part="execution" title="Execution" color={suit.color} readOnly={deleted || !familyFeatures} />
             </div>
           </Section>
 
           <Section title="Minimum standard of care">
-            <p className="mb-2 text-sm text-muted">Starting ideas. Agree on your own version below.</p>
-            <ul className="mb-4 space-y-1.5">
-              {card.mscExamples.map((m) => (
-                <li key={m} className="flex gap-2 text-sm">
-                  <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: suit.color }} />
-                  {m}
-                </li>
-              ))}
-            </ul>
-            <EditableText
-              label="Our agreed standard"
-              placeholder="What does &quot;done&quot; look like for our family? Agree it out loud, then write it here."
-              value={cs?.agreedMsc ?? ''}
-              onSave={(t) => run((r) => r.updateMsc(card.id, t, me.id), 'Standard saved')}
+            <p className="mb-2 text-sm text-muted">
+              {msc.edited ? 'Our agreed standard.' : 'Suggested standard. Agree on it together, then edit it to fit our family.'}
+            </p>
+            <InlineEdit
+              name="minimum standard"
+              value={msc.items.join('\n')}
+              deckText={card.mscExamples.join('\n')}
+              edited={msc.edited}
+              hint="One point per line."
+              onSave={(t) => run((r) => r.updateMsc(card.id, t, me.id), t ? 'Standard saved' : 'Back to the suggested standard')}
               readOnly={deleted}
-            />
+            >
+              <ul className="space-y-1.5">
+                {msc.items.map((m, i) => (
+                  <li key={i} className="flex gap-2 text-sm">
+                    <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: suit.color }} />
+                    <span className="min-w-0 break-words">{m}</span>
+                  </li>
+                ))}
+              </ul>
+            </InlineEdit>
           </Section>
 
           <Section title="Notes">
@@ -314,16 +321,113 @@ function Stat({ label, value }: { label: string; value: string }) {
   );
 }
 
-function Cpe({ letter, title, text, color }: { letter: string; title: string; text: string; color: string }) {
+function Cpe({ card, part, title, color, readOnly }: { card: Card; part: CpePart; title: string; color: string; readOnly: boolean }) {
+  const { state, me, run } = useApp();
+  const { text, edited } = effectiveCpe(card, state.cardStates[card.id], part);
   return (
     <div className="rounded-xl border border-line bg-white p-3">
       <div className="mb-1.5 flex items-center gap-2">
         <span className="flex h-7 w-7 items-center justify-center rounded-lg font-display font-bold text-white" style={{ background: color }}>
-          {letter}
+          {title[0]}
         </span>
         <h3 className="font-semibold">{title}</h3>
       </div>
-      <p className="text-sm leading-relaxed">{text}</p>
+      <InlineEdit
+        name={part}
+        value={text}
+        deckText={card[part]}
+        edited={edited}
+        onSave={(t) => run((r) => r.updateCpe(card.id, part, t, me.id), t ? `${title} saved` : `${title} back to the original`)}
+        readOnly={readOnly}
+      >
+        <p className="text-sm leading-relaxed break-words whitespace-pre-wrap">{text}</p>
+      </InlineEdit>
+    </div>
+  );
+}
+
+/**
+ * Shows card text with an Edit button that swaps it for a textarea holding the same text.
+ * onSave gets '' when the text should go back to the deck's own wording.
+ */
+function InlineEdit({
+  name,
+  value,
+  deckText,
+  edited,
+  hint,
+  onSave,
+  readOnly,
+  children,
+}: {
+  name: string;
+  value: string;
+  deckText: string;
+  edited: boolean;
+  hint?: string;
+  onSave: (t: string) => Promise<boolean>;
+  readOnly: boolean;
+  children: ReactNode;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  async function save(text: string) {
+    setBusy(true);
+    const ok = await onSave(text);
+    setBusy(false);
+    if (ok) setEditing(false);
+  }
+
+  if (!editing || readOnly) {
+    return (
+      <>
+        {children}
+        {!readOnly && (
+          <button
+            className="btn-ghost mt-1 -ml-2 px-2 py-1 text-xs"
+            aria-label={`Edit ${name}`}
+            onClick={() => {
+              setDraft(value);
+              setEditing(true);
+            }}
+          >
+            Edit
+          </button>
+        )}
+      </>
+    );
+  }
+  const next = textToStore(draft, deckText);
+  return (
+    <div>
+      <textarea
+        className="input field-sizing-content min-h-32"
+        aria-label={`Edit ${name}`}
+        autoFocus
+        maxLength={MAX_TEXT}
+        value={draft}
+        onChange={(e) => setDraft(e.target.value)}
+      />
+      {hint && <p className="mt-1 text-xs text-muted">{hint}</p>}
+      <div className="mt-2 flex flex-wrap gap-2">
+        <button
+          className="btn-primary px-3 py-1.5"
+          disabled={busy || draft.trim() === ''}
+          onClick={() => (draft.trim() === value.trim() ? setEditing(false) : void save(next))}
+        >
+          Save
+        </button>
+        <button className="btn-ghost px-3 py-1.5" disabled={busy} onClick={() => setEditing(false)}>
+          Cancel
+        </button>
+        {edited && (
+          <button className="btn-ghost px-3 py-1.5" disabled={busy} onClick={() => void save('')}>
+            Reset to original
+          </button>
+        )}
+      </div>
     </div>
   );
 }
@@ -443,6 +547,7 @@ const KIND_TEXT: Record<CardEvent['kind'], string> = {
   'out-of-play': 'took it out of play',
   'msc-updated': 'updated the agreed standard',
   'notes-updated': 'updated the notes',
+  'cpe-updated': 'edited the CPE',
   'baseline-updated': 'updated who did it before',
   'pay-updated': 'changed the allowance',
   deleted: 'deleted the card',

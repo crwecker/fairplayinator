@@ -9,6 +9,7 @@ import type {
   CardPrefKind,
   CardState,
   CheckInInput,
+  CpePart,
   CreateFamilyResult,
   Credential,
   FamilySession,
@@ -27,6 +28,7 @@ import {
   validateCardId,
   validateCardPay,
   validateCheckIn,
+  validateCpe,
   validateMember,
   validateText,
 } from '../domain/validation';
@@ -235,6 +237,16 @@ export class MockRepo implements Repo {
       cs.inPlay = inPlay;
       touch(cs, at, byId);
       this.event(s, cardId, inPlay ? 'in-play' : 'out-of-play', null, null, byId, at);
+    });
+  }
+
+  async updateCpe(cardId: string, part: CpePart, text: string, byId: string): Promise<void> {
+    this.mutate(byId, (s, at) => {
+      check(validateCardId(cardId) ?? validateCpe(part, text));
+      const cs = cardState(s, cardId, at);
+      cs[part] = text.trim() || null;
+      touch(cs, at, byId);
+      this.event(s, cardId, 'cpe-updated', null, null, byId, at);
     });
   }
 

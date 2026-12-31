@@ -3,7 +3,7 @@
 
 import type { SlotId } from '../data/types';
 import type { CheckInInput, Member, MemberInput, NewFamilyInput } from '../repo/types';
-import { ROLES } from '../repo/types';
+import { CPE_PARTS, ROLES } from '../repo/types';
 
 export const SLOT_IDS: SlotId[] = ['p1', 'p2', 'a1', 't1', 't2', 'm1', 'k1'];
 export const MAX_TEXT = 4000;
@@ -28,6 +28,12 @@ export function validateCardPay(cents: number | null): string | null {
 
 export function validateText(text: string): string | null {
   return text.length <= MAX_TEXT ? null : `Keep it under ${MAX_TEXT} characters.`;
+}
+
+/** `part` is typed as string because the server checks it at runtime too. */
+export function validateCpe(part: string, text: string): string | null {
+  if (!(CPE_PARTS as string[]).includes(part)) return 'Pick conception, planning or execution.';
+  return validateText(text);
 }
 
 export function validateMember(

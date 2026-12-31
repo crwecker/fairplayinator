@@ -26,8 +26,13 @@ export interface CardState {
   ownedSince: string | null;
   /** null = suit default (wild cards out of play, everything else in play). */
   inPlay: boolean | null;
+  /** The family's own minimum standard, one point per line. '' = show the deck's examples. */
   agreedMsc: string;
   notes: string;
+  /** The family's own CPE wording (0005). null or absent = use the deck's text. */
+  conception?: string | null;
+  planning?: string | null;
+  execution?: string | null;
   /**
    * Parent override of the card's allowance, in weekly cents. null = use the deck default,
    * 0 = unpaid. Older databases (before 0002_card_pay.sql) don't send it; treat as null.
@@ -39,6 +44,10 @@ export interface CardState {
   updatedAt: string;
   updatedBy: string | null;
 }
+
+/** The three parts of owning a card; also the CardState / Card field names. */
+export type CpePart = 'conception' | 'planning' | 'execution';
+export const CPE_PARTS: CpePart[] = ['conception', 'planning', 'execution'];
 
 export type CardPrefKind = 'favorite' | 'hidden';
 
@@ -57,6 +66,7 @@ export type CardEventKind =
   | 'out-of-play'
   | 'msc-updated'
   | 'notes-updated'
+  | 'cpe-updated'
   /** Legacy event kind from the removed Baseline page; old history may contain it. */
   | 'baseline-updated'
   | 'pay-updated'
@@ -200,7 +210,9 @@ export interface Repo {
   releaseCard(cardId: string, byId: string): Promise<void>;
   /** fp_set_in_play: explicit in/out of play (overrides the suit default). */
   setInPlay(cardId: string, inPlay: boolean, byId: string): Promise<void>;
-  /** fp_update_msc */
+  /** fp_update_cpe (0005): replaces one part of the card's CPE; blank = back to the deck's text. */
+  updateCpe(cardId: string, part: CpePart, text: string, byId: string): Promise<void>;
+  /** fp_update_msc: replaces the card's standard; '' = back to the deck's examples. */
   updateMsc(cardId: string, text: string, byId: string): Promise<void>;
   /** fp_update_notes */
   updateNotes(cardId: string, text: string, byId: string): Promise<void>;

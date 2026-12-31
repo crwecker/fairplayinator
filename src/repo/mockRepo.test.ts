@@ -234,3 +234,23 @@ describe('MockRepo card pay', () => {
     expect((await repo.getState()).events.filter((e) => e.kind === 'pay-updated')).toHaveLength(3);
   });
 });
+
+describe('MockRepo card text', () => {
+  it('edits one CPE part at a time, logs it, and resets with blank text', async () => {
+    await repo.updateCpe('dishes', 'planning', '  our plan ', 'a');
+    await repo.updateCpe('dishes', 'execution', 'our way', 'b');
+    let s = await repo.getState();
+    expect(s.cardStates.dishes).toMatchObject({ planning: 'our plan', execution: 'our way', updatedBy: 'b' });
+    expect(s.cardStates.dishes.conception ?? null).toBeNull();
+    expect(s.events.map((e) => e.kind)).toEqual(['cpe-updated', 'cpe-updated']);
+    await repo.updateCpe('dishes', 'planning', '', 'a');
+    s = await repo.getState();
+    expect(s.cardStates.dishes).toMatchObject({ planning: null, execution: 'our way' });
+  });
+
+  it('rejects unknown parts, long text and unknown people', async () => {
+    await expect(repo.updateCpe('dishes', 'notes' as 'planning', 'x', 'a')).rejects.toMatchObject({ code: 'invalid' });
+    await expect(repo.updateCpe('dishes', 'planning', 'x'.repeat(4001), 'a')).rejects.toMatchObject({ code: 'invalid' });
+    await expect(repo.updateCpe('dishes', 'planning', 'x', 'zz')).rejects.toMatchObject({ code: 'invalid' });
+  });
+});
